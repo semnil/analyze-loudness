@@ -159,7 +159,7 @@ graph LR
     root --> r_iss["installer.iss<br>Inno Setup script"]
     root --> r_lic["THIRD_PARTY_LICENSES.txt<br>Bundled license file"]
     root --> r_gpl["licenses/<br>Full texts of GPL v2 / v3 (pointed at by the FFmpeg section of THIRD_PARTY_LICENSES.txt;<br>the spec bundles them at the same level)"]
-    root --> ba_pin["build_assets/ffmpeg.json<br>series of the bundled ffmpeg / ffprobe, and URL / SHA256 of the macOS build"]
+    root --> ba_pin["build_assets/ffmpeg.json<br>series of the ffmpeg / ffprobe each OS bundles, and URL / SHA256 of the macOS build"]
     root --> ba_sum["build_assets/checksums.json<br>version and SHA256 of the bundled uPlot files"]
     root --> ba_icon["build_assets/icon_draft.svg<br>the source of icon.ico / icon.png / icon.iconset (PYTHONPATH=vendor/py-analyze-common/src python -m analyze_common.icons build_assets)"]
     root --> ba["build_assets/bin/<br>ffmpeg, ffprobe, deno (not tracked by git)"]
@@ -407,8 +407,8 @@ The ffmpeg builds carry the GNU General Public License (GPL).
 | Binary | Source | License |
 |--------|--------|---------|
 | deno.exe | GitHub Releases (latest) | MIT |
-| ffmpeg.exe | BtbN/FFmpeg-Builds (the gpl build of the `build_assets/ffmpeg.json` series in latest) | GPL-3.0+ |
-| ffprobe.exe | BtbN/FFmpeg-Builds (the gpl build of the `build_assets/ffmpeg.json` series in latest) | GPL-3.0+ |
+| ffmpeg.exe | BtbN/FFmpeg-Builds (the gpl build of the Windows series of `build_assets/ffmpeg.json` in latest) | GPL-3.0+ |
+| ffprobe.exe | BtbN/FFmpeg-Builds (the gpl build of the Windows series of `build_assets/ffmpeg.json` in latest) | GPL-3.0+ |
 | deno (macOS) | GitHub Releases (latest, aarch64) | MIT |
 | ffmpeg / ffprobe (macOS) | osxexperts.net (arm64, pinned by the URL and SHA-256 in `build_assets/ffmpeg.json`) | GPL-2.0+ |
 

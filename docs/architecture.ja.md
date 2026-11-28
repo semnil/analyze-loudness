@@ -159,7 +159,7 @@ graph LR
     root --> r_iss["installer.iss<br>Inno Setup のスクリプト"]
     root --> r_lic["THIRD_PARTY_LICENSES.txt<br>同梱するライセンスのファイル"]
     root --> r_gpl["licenses/<br>GPL v2 / v3 の全文 (THIRD_PARTY_LICENSES.txt の FFmpeg の節が指す。<br>spec が同じ階層に同梱する)"]
-    root --> ba_pin["build_assets/ffmpeg.json<br>同梱する ffmpeg / ffprobe の系列と、macOS のビルドの URL / SHA256"]
+    root --> ba_pin["build_assets/ffmpeg.json<br>OS ごとに同梱する ffmpeg / ffprobe の系列と、macOS のビルドの URL / SHA256"]
     root --> ba_sum["build_assets/checksums.json<br>同梱する uPlot のファイルの版と SHA256"]
     root --> ba_icon["build_assets/icon_draft.svg<br>icon.ico / icon.png / icon.iconset の元 (PYTHONPATH=vendor/py-analyze-common/src python -m analyze_common.icons build_assets)"]
     root --> ba["build_assets/bin/<br>ffmpeg, ffprobe, deno (git 管理外)"]
@@ -408,8 +408,8 @@ ffmpeg のビルドのライセンスは GNU General Public License (GPL)。
 | バイナリ | 取得元 | ライセンス |
 |--------|--------|---------|
 | deno.exe | GitHub Releases (latest) | MIT |
-| ffmpeg.exe | BtbN/FFmpeg-Builds (latest の、`build_assets/ffmpeg.json` の系列の gpl ビルド) | GPL-3.0+ |
-| ffprobe.exe | BtbN/FFmpeg-Builds (latest の、`build_assets/ffmpeg.json` の系列の gpl ビルド) | GPL-3.0+ |
+| ffmpeg.exe | BtbN/FFmpeg-Builds (latest の、`build_assets/ffmpeg.json` の Windows の系列の gpl ビルド) | GPL-3.0+ |
+| ffprobe.exe | BtbN/FFmpeg-Builds (latest の、`build_assets/ffmpeg.json` の Windows の系列の gpl ビルド) | GPL-3.0+ |
 | deno (macOS) | GitHub Releases (latest、aarch64) | MIT |
 | ffmpeg / ffprobe (macOS) | osxexperts.net (arm64、`build_assets/ffmpeg.json` の URL と SHA-256 で固定) | GPL-2.0+ |
 
