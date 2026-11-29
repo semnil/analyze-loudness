@@ -82,7 +82,7 @@ graph LR
     wf --> wf_ci["ci.yaml<br>PR / push<br>runs pytest with the coverage of the Python package and of frontend/*.js and uploads both to Codecov<br>caches the apt package files and the Playwright browsers, saved only by the runs that are not PRs"]
     wf --> wf_rel["release.yaml<br>v* tag / workflow_dispatch on a tag"]
     wf --> wf_tag["tag-release.yml<br>after a successful CI run of a push to master, or by a workflow_dispatch given a commit: when it is a version bump, tags that commit and starts release.yaml"]
-    wf --> wf_ffw["ffmpeg-watch.yml<br>daily, detects a new ffmpeg on osxexperts.net, opens the pin update and version bump PRs<br>with a GitHub App's token and merges them without review<br>when detect cannot connect, dispatches itself to run detect again on another runner, up to 3 attempts"]
+    wf --> wf_ffw["ffmpeg-watch.yml<br>daily, detects a new ffmpeg on osxexperts.net or a newer series for Windows on BtbN/FFmpeg-Builds, opens the pin update and version bump PRs<br>with a GitHub App's token and merges them without review<br>when detect cannot connect, dispatches itself to run detect again on another runner, up to 3 attempts"]
     wf --> wf_chk["workflow-checks.yml<br>on every PR, checks the rules for SHA pinning of uses: and for same-repository references"]
     wf --> wf_chkt["workflow-checks-test.yml<br>runs the check's fixture tests, the tests of dependabot-auto-merge.yml's trigger, conditions and auto-merge decision,<br>the tests of tag-release.yml's tagging step and the tests of ffmpeg-watch.yml's land step and retry of detect"]
     wf --> wf_dam["dependabot-auto-merge.yml<br>on a Dependabot PR that is one commit at the head, written by Dependabot alone, committed by GitHub (web-flow) and with a verified signature, schedules an auto-merge for an update of the Python dependencies (uv) or of the submodule,<br>and for a semver patch or minor update of a GitHub Action. Required check auto-merge"]
@@ -159,7 +159,7 @@ graph LR
     root --> r_iss["installer.iss<br>Inno Setup script"]
     root --> r_lic["THIRD_PARTY_LICENSES.txt<br>Bundled license file"]
     root --> r_gpl["licenses/<br>Full texts of GPL v2 / v3 (pointed at by the FFmpeg section of THIRD_PARTY_LICENSES.txt;<br>the spec bundles them at the same level)"]
-    root --> ba_pin["build_assets/ffmpeg.json<br>series of the bundled ffmpeg / ffprobe, and URL / SHA256 of the macOS build"]
+    root --> ba_pin["build_assets/ffmpeg.json<br>series of the ffmpeg / ffprobe each OS bundles, and URL / SHA256 of the macOS build"]
     root --> ba_sum["build_assets/checksums.json<br>version and SHA256 of the bundled uPlot files"]
     root --> ba_icon["build_assets/icon_draft.svg<br>the source of icon.ico / icon.png / icon.iconset (PYTHONPATH=vendor/py-analyze-common/src python -m analyze_common.icons build_assets)"]
     root --> ba["build_assets/bin/<br>ffmpeg, ffprobe, deno (not tracked by git)"]
@@ -407,8 +407,8 @@ The ffmpeg builds carry the GNU General Public License (GPL).
 | Binary | Source | License |
 |--------|--------|---------|
 | deno.exe | GitHub Releases (latest) | MIT |
-| ffmpeg.exe | BtbN/FFmpeg-Builds (the gpl build of the `build_assets/ffmpeg.json` series in latest) | GPL-3.0+ |
-| ffprobe.exe | BtbN/FFmpeg-Builds (the gpl build of the `build_assets/ffmpeg.json` series in latest) | GPL-3.0+ |
+| ffmpeg.exe | BtbN/FFmpeg-Builds (the gpl build of the Windows series of `build_assets/ffmpeg.json` in latest) | GPL-3.0+ |
+| ffprobe.exe | BtbN/FFmpeg-Builds (the gpl build of the Windows series of `build_assets/ffmpeg.json` in latest) | GPL-3.0+ |
 | deno (macOS) | GitHub Releases (latest, aarch64) | MIT |
 | ffmpeg / ffprobe (macOS) | osxexperts.net (arm64, pinned by the URL and SHA-256 in `build_assets/ffmpeg.json`) | GPL-2.0+ |
 
