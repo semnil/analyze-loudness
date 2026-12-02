@@ -1280,10 +1280,14 @@ function fakeStats() {
     d.promise = new Promise(function (resolve) { d.resolve = resolve; });
     return d;
   }
-  var confirmCalls = [];
-  var confirmAnswer = false;
-  var savedConfirm = window.confirm;
-  window.confirm = function (msg) { confirmCalls.push(msg); return confirmAnswer; };
+  async function updatePrompt() {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const dialog = document.querySelector("dialog.update-confirm[open]");
+      if (dialog) return dialog;
+      await tick(10);
+    }
+    throw new Error("Update confirmation did not open");
+  }
   function tick(ms) { return new Promise(function (r) { setTimeout(r, ms || 0); }); }
   function note() { return document.getElementById("settings-update-note"); }
 
@@ -1318,23 +1322,24 @@ function fakeStats() {
   assertEqual(note().textContent, "Update check failed.", "Failure is reported inline");
   assert(note().classList.contains("warn"), "Failure note is a warning");
 
-  confirmCalls = [];
-  confirmAnswer = false;
   mockUpdate(function () { return makeJsonResponse({ available: true, version: "9.9.9" }); });
   document.getElementById("settings-update-now").click();
+  const prompt = await updatePrompt();
+  const message = prompt.querySelector("p").textContent;
+  assert(message.startsWith("Version 9.9.9 is available. Update now?"), "Confirm names the version");
+  assert(message.includes("not saved"), "Confirm says unsaved results are cleared");
+  assertEqual(document.activeElement.textContent, "Cancel", "Cancel has initial focus");
+  document.activeElement.click();
   await tick(20);
-  assertEqual(confirmCalls.length, 1, "An available update is confirmed");
-  assert(confirmCalls[0].indexOf("Version 9.9.9 is available. Update now?") === 0, "Confirm names the version");
-  assert(confirmCalls[0].indexOf("not saved") !== -1, "Confirm says unsaved results are cleared");
+  assert(!updateCalls.some(call => call.url === "/update/install"), "Declining skips installation");
   assertEqual(note().textContent, "Version 9.9.9 is available.", "Declined update stays named in the note");
   assert(settingsOpen(), "Declining keeps the dialog open");
 
-  confirmCalls = [];
   _setBusy(true);
   mockUpdate(function () { return makeJsonResponse({ available: true, version: "9.9.9" }); });
   document.getElementById("settings-update-now").click();
   await tick(20);
-  assertEqual(confirmCalls.length, 0, "No confirm while an analysis runs");
+  assertEqual(document.querySelectorAll("dialog.update-confirm").length, 0, "No confirm while an analysis runs");
   assert(note().textContent.indexOf("analysis is running") !== -1, "Busy is reported inline");
   _setBusy(false);
   window.analyzeUpdate.close();
@@ -1345,8 +1350,6 @@ function fakeStats() {
 
   resetState();
   updateCalls = [];
-  confirmCalls = [];
-  confirmAnswer = true;
   var install = deferred();
   var installStarted = deferred();
   mockUpdate(function () { return makeJsonResponse({ available: true, version: "9.9.9" }); });
@@ -1354,6 +1357,7 @@ function fakeStats() {
   settingsButton.focus();
   settingsButton.click();
   document.getElementById("settings-update-now").click();
+  (await updatePrompt()).querySelector('[value="update"]').click();
   await installStarted.promise;
   assert(!settingsOpen(), "Accepting closes the dialog");
   assertEqual(updateCalls[1].url, "/update/install", "Accepting posts /update/install");
@@ -1379,7 +1383,9 @@ function fakeStats() {
   resetState();
   mockUpdate(function () { return makeJsonResponse({ available: true, version: "9.9.9" }); });
   mockUpdate(function () { return makeJsonResponse({ installed: true, restart_error: "Resource busy" }); });
-  await window.analyzeUpdate.checkForUpdates();
+  const restarting = window.analyzeUpdate.checkForUpdates();
+  (await updatePrompt()).querySelector('[value="update"]').click();
+  await restarting;
   await tick(20);
   assert(statusEl.textContent.indexOf("installed, but the app could not restart (Resource busy)") !== -1,
          "An installed update that did not restart says so");
@@ -1394,13 +1400,12 @@ function fakeStats() {
 
   resetState();
   updateCalls = [];
-  confirmCalls = [];
-  confirmAnswer = false;
   mockFetch(function () { return makeJsonResponse({ current: "1.4.1", supported: true, launch_check: true }); });
   mockUpdate(function () { return makeJsonResponse({ available: true, version: "9.9.9" }); });
-  await window.analyzeUpdate._boot();
+  const launch = window.analyzeUpdate._boot();
+  (await updatePrompt()).querySelector("button").click();
+  await launch;
   assertEqual(updateCalls.length, 1, "Launch check runs when on");
-  assertEqual(confirmCalls.length, 1, "Launch check confirms an available update");
   assertEqual(statusEl.textContent, "", "A declined launch check leaves the status line alone");
 
   updateCalls = [];
@@ -1422,15 +1427,16 @@ function fakeStats() {
   assertEqual(updateCalls.length, 1, "Launch check is on when the status does not name the setting");
 
   updateCalls = [];
-  confirmCalls = [];
   var shared = deferred();
   mockUpdate(function () { return shared.promise; });
   var first = window.analyzeUpdate.checkForUpdates();
   var second = window.analyzeUpdate.checkForUpdates();
   shared.resolve(makeJsonResponse({ available: true, version: "9.9.9" }));
+  const sharedPrompt = await updatePrompt();
+  assertEqual(document.querySelectorAll("dialog.update-confirm").length, 1, "Overlapping checks show one confirm");
+  sharedPrompt.querySelector("button").click();
   var outcomes = await Promise.all([first, second]);
   assertEqual(updateCalls.length, 1, "Overlapping checks send one request");
-  assertEqual(confirmCalls.length, 1, "Overlapping checks show one confirm");
   assertEqual(outcomes[1].kind, "declined", "Both callers get the outcome");
 
   // ================================================
@@ -1492,7 +1498,6 @@ function fakeStats() {
   assert(!settingsOpen(), "Escape after the redraw closes the dialog");
   activeAbort = null;
 
-  window.confirm = savedConfirm;
   resetState();
 
   // ================================================

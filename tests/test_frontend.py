@@ -733,7 +733,6 @@ def test_saving_is_locked_while_an_update_installs(result):
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             page = browser.new_page(viewport={"width": 1100, "height": 800}, locale="en-US")
-            page.on("dialog", lambda dialog: dialog.accept())
             page.on("request", lambda r: saves.append(r.url) if "/save" in r.url else None)
             page.route("**/update/status", lambda route: route.fulfill(
                 json={"current": "1.0.0", "supported": True, "launch_check": False}))
@@ -751,6 +750,7 @@ def test_saving_is_locked_while_an_update_installs(result):
             assert len(saves) == 1
             page.click("#settings-toggle")
             page.click("#settings-update-now")
+            page.click('dialog.update-confirm button[value="update"]')
             expect(page.locator("#status")).to_contain_text("Downloading update")
             expect(page.locator("#submit-btn")).to_be_disabled()
             expect(page.locator("#url-input")).to_be_disabled()
@@ -789,7 +789,6 @@ def test_a_running_save_keeps_its_button_off_until_it_ends():
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             page = browser.new_page(viewport={"width": 1100, "height": 800}, locale="en-US")
-            page.on("dialog", lambda dialog: dialog.accept())
             page.on("request", lambda r: saves.append(r.url) if r.url.endswith("/save") else None)
             page.route("**/update/status", lambda route: route.fulfill(
                 json={"current": "1.0.0", "supported": True, "launch_check": False}))
@@ -804,6 +803,7 @@ def test_a_running_save_keeps_its_button_off_until_it_ends():
             expect(buttons.nth(0)).to_be_disabled()
             page.click("#settings-toggle")
             page.click("#settings-update-now")
+            page.click('dialog.update-confirm button[value="update"]')
             expect(page.locator("#status")).to_contain_text("Downloading update")
             assert held.get("install") is not None
             held["install"].fulfill(status=500, json={"error": "bad signature"})
