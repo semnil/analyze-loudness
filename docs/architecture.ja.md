@@ -138,7 +138,7 @@ graph LR
     t --> t_rwf["test_release_workflow.py<br>release.yaml が配布物の中の ffmpeg / ffprobe に test_ffmpeg_binary.py を走らせる。<br>書き込めるのは create-release だけで、それは Python を走らせない。UPDATE_SIGNING_KEY を持つジョブのトークンは読み取り専用で、<br>ハッシュで固定した yt-dlp だけを入れる。Developer ID の identity は codesign の直前に取り込み、<br>codesign が終わると削除する。リリースのジョブはパッケージを requirements/*.txt からだけ入れ、<br>ビルドの道具を SHA256 を照合してから入れる。requirements/release.txt は pyproject.toml を満たし、<br>どの requirements/*.txt も、自分の固定値を制約にして解決すると、同じ環境マーカーの下で、固定しているパッケージとちょうど同じになる<br>(py-analyze-common の analyze_common.testing.release_workflow を走らせる)"]
     t --> t_font["test_chart_font.py<br>どのスクリプトも独自のフォントを名指ししない (analyze_common.testing.chart_font を走らせる)"]
     t --> t_ejs["test_yt_dlp_ejs.py<br>入っている yt-dlp-ejs の版 (major.minor) とスクリプトのハッシュが、入っている yt-dlp の受け付けるものである<br>(analyze_common.testing.yt_dlp_ejs を走らせる)"]
-    t --> t_tpl["test_third_party_licenses.py<br>THIRD_PARTY_LICENSES.txt が書く OS ごとの ffmpeg のライセンスと macOS のビルドのソースの在りか、<br>macOS のビルドがリンクするライブラリーの項目、そこが指すライセンスの全文と、それを同梱する spec / installer.iss<br>(analyze_common.testing.third_party_licenses を走らせる)、spec が build_assets/ffmpeg.json を THIRD_PARTY_LICENSES.txt と同じ階層に同梱すること"]
+    t --> t_tpl["test_third_party_licenses.py<br>THIRD_PARTY_LICENSES.txt が書く OS ごとの ffmpeg のライセンスと macOS のビルドのソースの在りか、<br>macOS のビルドがリンクするライブラリーの項目、そこが指すライセンスの全文と、それを同梱する spec / installer.iss<br>(analyze_common.testing.third_party_licenses を走らせる)、spec が build_assets/ffmpeg.json を THIRD_PARTY_LICENSES.txt と同じ階層に同梱すること、<br>macOS では libopus と dav1d の項目が指す ffmpeg-NOTICES.txt も同梱すること"]
     t --> t_fe["test_frontend.py<br>Playwright のヘッドレス Chromium のランナー"]
     t --> t_chart["test_chart_rendering.py<br>実際のチャートのスクリプトを Chromium で描画し、そのピクセルを書き出す"]
     t --> t_static["test_static_server.py<br>数を限った接続の集中の間も、最初のアセットが配信される"]
@@ -160,7 +160,7 @@ graph LR
     root --> ba_pin["build_assets/ffmpeg.json<br>OS ごとに同梱する ffmpeg / ffprobe の系列と、macOS のビルドの URL / SHA256<br>(spec が THIRD_PARTY_LICENSES.txt と同じ階層に同梱し、THIRD_PARTY_LICENSES.txt はこれで macOS のビルドのリリースを指す)"]
     root --> ba_sum["build_assets/checksums.json<br>同梱する uPlot のファイルの版と SHA256"]
     root --> ba_icon["build_assets/icon_draft.svg<br>icon.ico / icon.png / icon.iconset の元 (PYTHONPATH=vendor/py-analyze-common/src python -m analyze_common.icons build_assets)"]
-    root --> ba["build_assets/bin/<br>ffmpeg, ffprobe, deno (git 管理外)"]
+    root --> ba["build_assets/bin/<br>ffmpeg, ffprobe, deno と、build_assets/ffmpeg.json が指すときは macOS の ffmpeg-NOTICES.txt (git 管理外)"]
 ```
 
 ## データの流れ
@@ -410,6 +410,7 @@ ffmpeg のビルドのライセンスは、Windows は GNU General Public Licens
 | ffprobe.exe | BtbN/FFmpeg-Builds (latest の、`build_assets/ffmpeg.json` の Windows の系列の gpl ビルド) | GPL-3.0+ |
 | deno (macOS) | GitHub Releases (latest、aarch64) | MIT |
 | ffmpeg / ffprobe (macOS) | semnil/ffmpeg-macos-build (arm64、libopus と dav1d 入り。`build_assets/ffmpeg.json` の URL と SHA-256 で固定) | LGPL-2.1+ (libopus は BSD-3-Clause、dav1d は BSD-2-Clause) |
+| ffmpeg-NOTICES.txt (macOS) | `build_assets/ffmpeg.json` が指すときの、同じ semnil/ffmpeg-macos-build のリリースの `NOTICES.txt` (そこの URL と SHA-256 で固定)。ffmpeg / ffprobe に組み込んだ libopus と dav1d のソースファイルの著作権表示。spec が `THIRD_PARTY_LICENSES.txt` と同じ階層に同梱する | BSD-3-Clause (libopus)、BSD-2-Clause (dav1d) |
 
 ## アクセシビリティ
 
