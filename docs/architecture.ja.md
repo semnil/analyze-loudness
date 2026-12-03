@@ -82,7 +82,7 @@ graph LR
     wf --> wf_ci["ci.yaml<br>PR / push<br>Python パッケージと frontend/*.js のカバレッジを付けて pytest を走らせ、両方を Codecov へ上げる<br>apt のパッケージファイルと Playwright のブラウザをキャッシュし、保存するのは PR 以外の走行だけ"]
     wf --> wf_rel["release.yaml<br>v* タグ / タグに対する workflow_dispatch"]
     wf --> wf_tag["tag-release.yml<br>master への push の CI が成功した後、またはコミットを渡した workflow_dispatch で: それが版上げなら、そのコミットにタグを付けて release.yaml を起動する"]
-    wf --> wf_ffw["ffmpeg-watch.yml<br>毎日、osxexperts.net の新しい ffmpeg か、BtbN/FFmpeg-Builds の Windows 向けの新しい系列を検出し、固定値の更新と版上げの PR を<br>GitHub App のトークンで作って、レビューなしでマージする<br>detect が接続できないときは、自分自身を dispatch して別のランナーで detect をやり直す (3 回まで)"]
+    wf --> wf_ffw["ffmpeg-watch.yml<br>毎日、semnil/ffmpeg-macos-build の新しいリリースか、BtbN/FFmpeg-Builds の Windows 向けの新しい系列を検出し、固定値の更新と版上げの PR を<br>GitHub App のトークンで作って、レビューなしでマージする<br>detect が接続できないときは、自分自身を dispatch して別のランナーで detect をやり直す (3 回まで)"]
     wf --> wf_fbd["ffmpeg-build-dispatch.yml<br>毎日、GitHub App のトークンで semnil/ffmpeg-macos-build に repository_dispatch のイベント check-upstream を送り、<br>そのリポジトリの、sources.json より新しい FFmpeg・libopus・dav1d のリリースの確認を起動する (そのリポジトリは自分のスケジュールを持たない)"]
     wf --> wf_chk["workflow-checks.yml<br>全ての PR で、uses: の SHA 固定と同一リポジトリ参照の規則を検査する"]
     wf --> wf_chkt["workflow-checks-test.yml<br>その検査のフィクスチャのテスト、dependabot-auto-merge.yml のトリガー・条件・自動マージの判定のテスト、<br>tag-release.yml のタグ付けの手順のテスト、ffmpeg-watch.yml の land の手順と detect のやり直しのテストを走らせる"]
@@ -138,7 +138,7 @@ graph LR
     t --> t_rwf["test_release_workflow.py<br>release.yaml が配布物の中の ffmpeg / ffprobe に test_ffmpeg_binary.py を走らせる。<br>書き込めるのは create-release だけで、それは Python を走らせない。UPDATE_SIGNING_KEY を持つジョブのトークンは読み取り専用で、<br>ハッシュで固定した yt-dlp だけを入れる。Developer ID の identity は codesign の直前に取り込み、<br>codesign が終わると削除する。リリースのジョブはパッケージを requirements/*.txt からだけ入れ、<br>ビルドの道具を SHA256 を照合してから入れる。requirements/release.txt は pyproject.toml を満たし、<br>どの requirements/*.txt も、自分の固定値を制約にして解決すると、同じ環境マーカーの下で、固定しているパッケージとちょうど同じになる<br>(py-analyze-common の analyze_common.testing.release_workflow を走らせる)"]
     t --> t_font["test_chart_font.py<br>どのスクリプトも独自のフォントを名指ししない (analyze_common.testing.chart_font を走らせる)"]
     t --> t_ejs["test_yt_dlp_ejs.py<br>入っている yt-dlp-ejs の版 (major.minor) とスクリプトのハッシュが、入っている yt-dlp の受け付けるものである<br>(analyze_common.testing.yt_dlp_ejs を走らせる)"]
-    t --> t_tpl["test_third_party_licenses.py<br>THIRD_PARTY_LICENSES.txt が指す GPL の全文と、それを同梱する spec / installer.iss<br>(analyze_common.testing.third_party_licenses を走らせる)"]
+    t --> t_tpl["test_third_party_licenses.py<br>THIRD_PARTY_LICENSES.txt が書く OS ごとの ffmpeg のライセンスと macOS のビルドのソースの在りか、<br>macOS のビルドがリンクするライブラリーの項目、そこが指すライセンスの全文と、それを同梱する spec / installer.iss<br>(analyze_common.testing.third_party_licenses を走らせる)"]
     t --> t_fe["test_frontend.py<br>Playwright のヘッドレス Chromium のランナー"]
     t --> t_chart["test_chart_rendering.py<br>実際のチャートのスクリプトを Chromium で描画し、そのピクセルを書き出す"]
     t --> t_static["test_static_server.py<br>数を限った接続の集中の間も、最初のアセットが配信される"]
@@ -159,7 +159,7 @@ graph LR
     root --> r_spec["analyze-loudness.spec<br>PyInstaller の spec"]
     root --> r_iss["installer.iss<br>Inno Setup のスクリプト"]
     root --> r_lic["THIRD_PARTY_LICENSES.txt<br>同梱するライセンスのファイル"]
-    root --> r_gpl["licenses/<br>GPL v2 / v3 の全文 (THIRD_PARTY_LICENSES.txt の FFmpeg の節が指す。<br>spec が同じ階層に同梱する)"]
+    root --> r_gpl["licenses/<br>GPL v3、LGPL v2.1、libopus と dav1d のライセンスの全文 (THIRD_PARTY_LICENSES.txt が指す。<br>spec が同じ階層に同梱する)"]
     root --> ba_pin["build_assets/ffmpeg.json<br>OS ごとに同梱する ffmpeg / ffprobe の系列と、macOS のビルドの URL / SHA256"]
     root --> ba_sum["build_assets/checksums.json<br>同梱する uPlot のファイルの版と SHA256"]
     root --> ba_icon["build_assets/icon_draft.svg<br>icon.ico / icon.png / icon.iconset の元 (PYTHONPATH=vendor/py-analyze-common/src python -m analyze_common.icons build_assets)"]
@@ -404,7 +404,7 @@ python build.py --installer  # + Inno Setup インストーラー (Windows) / DM
 
 ### 同梱するアセット (`build_assets/bin/`)
 
-ffmpeg のビルドのライセンスは GNU General Public License (GPL)。
+ffmpeg のビルドのライセンスは、Windows は GNU General Public License (GPL)、macOS は GNU Lesser General Public License (LGPL)。
 
 | バイナリ | 取得元 | ライセンス |
 |--------|--------|---------|
@@ -412,7 +412,7 @@ ffmpeg のビルドのライセンスは GNU General Public License (GPL)。
 | ffmpeg.exe | BtbN/FFmpeg-Builds (latest の、`build_assets/ffmpeg.json` の Windows の系列の gpl ビルド) | GPL-3.0+ |
 | ffprobe.exe | BtbN/FFmpeg-Builds (latest の、`build_assets/ffmpeg.json` の Windows の系列の gpl ビルド) | GPL-3.0+ |
 | deno (macOS) | GitHub Releases (latest、aarch64) | MIT |
-| ffmpeg / ffprobe (macOS) | osxexperts.net (arm64、`build_assets/ffmpeg.json` の URL と SHA-256 で固定) | GPL-2.0+ |
+| ffmpeg / ffprobe (macOS) | semnil/ffmpeg-macos-build (arm64、libopus と dav1d 入り。`build_assets/ffmpeg.json` の URL と SHA-256 で固定) | LGPL-2.1+ (libopus は BSD-3-Clause、dav1d は BSD-2-Clause) |
 
 ## アクセシビリティ
 
