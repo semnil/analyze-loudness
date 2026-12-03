@@ -206,7 +206,7 @@ class TestClientDisconnected:
 
 
 class TestHostHeaderValidation:
-    """V-08: DNS rebinding defense via Host header check."""
+    """DNS rebinding defense via Host header check."""
 
     def test_invalid_host_rejected_on_post(self, server):
         """POST with attacker-controlled Host header should get 403."""
@@ -256,7 +256,7 @@ class TestHostHeaderValidation:
 
 
 class TestDurationBoolGuard:
-    """V-12: Boolean duration should be rejected."""
+    """Boolean duration should be rejected."""
 
     def test_duration_true_rejected(self, server):
         status, body = _serve_post(server, "/analyze",
@@ -272,7 +272,7 @@ class TestDurationBoolGuard:
 
 
 class TestDurationBoundary:
-    """V-10 extension: Additional duration boundary values for /analyze."""
+    """Additional duration boundary values for /analyze."""
 
     def test_duration_zero_rejected(self, server):
         status, body = _serve_post(server, "/analyze",
@@ -318,7 +318,7 @@ class TestUrlValidation:
 
 
 class TestLoadSchemaVersion:
-    """V-09: schema_version type validation edge cases."""
+    """schema_version type validation edge cases."""
 
     def test_schema_version_bool_rejected(self, server, mock_window, tmp_path):
         data = {
@@ -387,7 +387,7 @@ class TestLoadSchemaVersion:
 
 
 class TestLoadNanInfFallback:
-    """V-11: /load with NaN/Inf in external JSON triggers _json_safe fallback."""
+    """/load with NaN/Inf in external JSON triggers _json_safe fallback."""
 
     def test_load_json_with_nan_value(self, server, mock_window, tmp_path):
         """NaN in loaded JSON should be sanitized by _json_response fallback."""
@@ -424,7 +424,7 @@ class TestLoadNanInfFallback:
 
 
 class TestLoadFileSizeLimit:
-    """V-17 (from pair checklist): /load rejects files exceeding _MAX_LOAD_BYTES."""
+    """/load rejects files exceeding _MAX_LOAD_BYTES."""
 
     def test_oversized_file_rejected(self, server, handler_class, mock_window, tmp_path, monkeypatch):
         # A small cap stands in for the real one so the test does not write 210 MB.
@@ -450,7 +450,7 @@ class TestLoadNonDict:
 
 
 class TestCacheLruEviction:
-    """V-05: Cache LRU eviction logic."""
+    """Cache LRU eviction logic."""
 
     def test_cache_evicts_oldest_entry(self):
         """Inserting > _CACHE_MAX_ENTRIES should evict oldest."""
