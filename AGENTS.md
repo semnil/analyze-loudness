@@ -139,7 +139,7 @@ The input field accepts a URL or a local path. Input that contains `://` or star
 anything else is treated as a local path (`/analyze` in `src/analyze_loudness/gui.py` on the server, and `_sourceKind` in `frontend/main.js` on the frontend, mirror
 the same rule). UNC paths and device paths starting with `\\` or `//`, and NT namespace paths that start with `\??\` once `.` / `..` segments are applied
 (`\??\UNC\host\share\...`, `\.\??\...`), are refused before resolving or checking existence
-(`is_network_path` in `src/analyze_loudness/download.py`; on the frontend, `"network"` of `_sourceKind`): a saved JSON can carry such a path in `meta.source_url`, Load JSON puts that value back into the input field, and on Windows resolving or opening such a path connects to the host it names. A local file is made absolute and kept as is in `meta.source_url`, and its title is the
+(`is_network_path` in `src/analyze_loudness/download.py`; on the frontend, `"network"` of `_sourceKind`): a saved JSON can carry such a path in `meta.source_url` and Load JSON puts that value back into the input field, and on Windows resolving or opening one that names a host (`\\host\share\...`, `\\?\UNC\host\share\...`) connects to that host. Device paths that name a local drive (`\\?\C:\...`, `\\.\C:\...`) are refused as well. A local file is made absolute and kept as is in `meta.source_url`, and its title is the
 file name without the extension. The file's modification time is added to the cache key, and of the results read by `/load`, those with a local source
 are not put in the cache. A dropped file is placed by `/upload` in a temporary directory (deleted on exit), so
 the `meta.source_url` of that result is a path in the temporary directory.
