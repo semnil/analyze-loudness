@@ -24,8 +24,10 @@ def is_network_path(source: str) -> bool:
     \\host\share, //host/share, \\?\ and \\.\) and for NT namespace paths
     (\??\, as in \??\UNC\host\share, also when "." / ".." segments lead to
     it, as in \.\??\UNC\host\share).  These are refused before the path is
-    resolved or opened: on Windows, resolving or opening one connects to the
-    named host."""
+    resolved or opened: on Windows, resolving or opening one that names a host
+    (\\host\share, \\?\UNC\host\share, \??\UNC\host\share) connects to that
+    host.  Device and NT namespace paths that name a local drive (\\?\C:\...,
+    \\.\C:\...) are refused as well."""
     if source[:2].replace("/", "\\") == "\\\\":
         return True
     normalized = ntpath.normpath(source)

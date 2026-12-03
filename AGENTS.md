@@ -5,7 +5,7 @@ It comes in two forms: a CLI version and a GUI application version (Windows / ma
 
 ## Documentation languages
 
-- **Override of the global CLAUDE.md's 「ドキュメント」 language rule**: this file is written entirely in English, and the documents are maintained in both English and Japanese — English at `README.md`, `docs/architecture.md` and the decision records `docs/decisions/<subject>.md`, Japanese at `README.ja.md`, `docs/architecture.ja.md` and `docs/decisions/<subject>.ja.md`. The decision records are kept section for section, with the Japanese file under the same headings as the English one.
+- **Override of the global CLAUDE.md's 「ドキュメント」 language rule**: this file is written entirely in English, and the documents are maintained in both English and Japanese — English at `README.md` and `docs/architecture.md`, Japanese at `README.ja.md` and `docs/architecture.ja.md`.
 
 ## Architecture overview
 
@@ -139,7 +139,7 @@ The input field accepts a URL or a local path. Input that contains `://` or star
 anything else is treated as a local path (`/analyze` in `src/analyze_loudness/gui.py` on the server, and `_sourceKind` in `frontend/main.js` on the frontend, mirror
 the same rule). UNC paths and device paths starting with `\\` or `//`, and NT namespace paths that start with `\??\` once `.` / `..` segments are applied
 (`\??\UNC\host\share\...`, `\.\??\...`), are refused before resolving or checking existence
-(`is_network_path` in `src/analyze_loudness/download.py`; on the frontend, `"network"` of `_sourceKind`). A local file is made absolute and kept as is in `meta.source_url`, and its title is the
+(`is_network_path` in `src/analyze_loudness/download.py`; on the frontend, `"network"` of `_sourceKind`): a saved JSON can carry such a path in `meta.source_url` and Load JSON puts that value back into the input field, and on Windows resolving or opening one that names a host (`\\host\share\...`, `\\?\UNC\host\share\...`) connects to that host. Device paths that name a local drive (`\\?\C:\...`, `\\.\C:\...`) are refused as well. A local file is made absolute and kept as is in `meta.source_url`, and its title is the
 file name without the extension. The file's modification time is added to the cache key, and of the results read by `/load`, those with a local source
 are not put in the cache. A dropped file is placed by `/upload` in a temporary directory (deleted on exit), so
 the `meta.source_url` of that result is a path in the temporary directory.
@@ -250,7 +250,7 @@ Changing only one makes the legend and band colors drift apart.
 Overlays 2-6 results from the start and truncates all tracks to the length of the shortest track. The statistics of the truncated range are
 computed only by `truncated_stats()` in `src/analyze_loudness/compare.py`; the frontend shows the `stats` returned by `/compare` and `/load`.
 The Integrated and the GATE band of the truncated range recompute the relative gate (they do not use the full-length `summary.gate_threshold`).
-The verification measurements and the shape of the comparison JSON are in the "Comparison mode" section of `docs/architecture.md`. What was chosen for the track colors and for the rest of the mode, with the rejected alternatives, is in `docs/decisions/comparison-mode.md`.
+The verification measurements and the shape of the comparison JSON are in the "Comparison mode" section of `docs/architecture.md`.
 On Submit, `_queueUrlInput()` moves the field's source into `compareQueue` (a source the queue holds stays in the field, and `+ Add Track` refuses it with `err.duplicate_track`). One row is a single analysis whose row keeps its result, two or more are a comparison, and one JSON row is shown without a request. `_effectiveTrackCount()` decides the Submit button label; the button is refreshed on the field's `input` event and after Browse.
 `_maybeInvalidateResults()` drops the results on screen when `+ Add Track`, removing a row, Load JSON or a dropped file that joins the queue leaves tracks in the queue, Clear All also drops the status, and moving a row reorders a comparison on screen (`_moveTrack()`).
 `MAX_TRACKS` comes from py-analyze-common (`analyze_common/server.py`, mirrored in `analyze_common/web/ui.js`). `MIN_TRACKS` is mirrored between `src/analyze_loudness/compare.py` and `frontend/main.js`, the gate constants

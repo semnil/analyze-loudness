@@ -201,7 +201,7 @@ class TestRunEbur128Parsing:
 
 
 class TestComputeStatsNanInf:
-    """V-01, V-02: NaN/Inf handling in compute_stats."""
+    """NaN/Inf handling in compute_stats."""
 
     def test_nan_values_excluded(self):
         arr = np.array([-20.0, np.nan, -25.0, np.nan])
@@ -234,7 +234,7 @@ class TestComputeStatsNanInf:
 
 
 class TestRunEbur128InfNanFrames:
-    """V-03: Parsing frames with -inf / nan M/S values."""
+    """Parsing frames with -inf / nan M/S values."""
 
     @patch("analyze_loudness.analysis.run_ffmpeg")
     def test_inf_frame_parsed(self, mock_run):
