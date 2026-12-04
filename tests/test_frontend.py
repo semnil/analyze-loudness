@@ -713,6 +713,18 @@ def test_outside_press_keeps_escape_in_the_settings_dialog():
         server.server_close()
 
 
+# The shared update.js asks before an update with window.confirm, or, from
+# semnil/py-analyze-common#81, with its own <dialog class="update-confirm">.
+# This presses "Update" in that dialog; page.on("dialog") accepts window.confirm.
+_ACCEPT_UPDATE_CONFIRM_JS = """new MutationObserver(() => {
+  const dialog = document.querySelector("dialog.update-confirm[open]");
+  if (dialog && !dialog.dataset.answered) {
+    dialog.dataset.answered = "1";
+    dialog.querySelector('button[value="update"]').click();
+  }
+}).observe(document, {childList: true, subtree: true, attributes: true, attributeFilter: ["open"]});"""
+
+
 @pytest.mark.skipif(not _HAS_PLAYWRIGHT, reason="playwright not installed")
 @pytest.mark.parametrize("result", ["single", "compare"])
 def test_saving_is_locked_while_an_update_installs(result):
@@ -734,6 +746,7 @@ def test_saving_is_locked_while_an_update_installs(result):
             browser = p.chromium.launch(headless=True)
             page = browser.new_page(viewport={"width": 1100, "height": 800}, locale="en-US")
             page.on("dialog", lambda dialog: dialog.accept())
+            page.add_init_script(_ACCEPT_UPDATE_CONFIRM_JS)
             page.on("request", lambda r: saves.append(r.url) if "/save" in r.url else None)
             page.route("**/update/status", lambda route: route.fulfill(
                 json={"current": "1.0.0", "supported": True, "launch_check": False}))
@@ -790,6 +803,7 @@ def test_a_running_save_keeps_its_button_off_until_it_ends():
             browser = p.chromium.launch(headless=True)
             page = browser.new_page(viewport={"width": 1100, "height": 800}, locale="en-US")
             page.on("dialog", lambda dialog: dialog.accept())
+            page.add_init_script(_ACCEPT_UPDATE_CONFIRM_JS)
             page.on("request", lambda r: saves.append(r.url) if r.url.endswith("/save") else None)
             page.route("**/update/status", lambda route: route.fulfill(
                 json={"current": "1.0.0", "supported": True, "launch_check": False}))
