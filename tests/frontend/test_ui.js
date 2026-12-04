@@ -1284,6 +1284,18 @@ function fakeStats() {
   var confirmAnswer = false;
   var savedConfirm = window.confirm;
   window.confirm = function (msg) { confirmCalls.push(msg); return confirmAnswer; };
+  // The shared update.js asks with window.confirm, or, from
+  // semnil/py-analyze-common#81, with its own <dialog class="update-confirm">.
+  // The dialog is answered like the stub above: its message goes to
+  // confirmCalls and confirmAnswer picks the button.
+  var confirmObserver = new MutationObserver(function () {
+    var dialog = document.querySelector("dialog.update-confirm[open]");
+    if (!dialog || dialog.dataset.answered) return;
+    dialog.dataset.answered = "1";
+    confirmCalls.push(dialog.querySelector(".update-confirm-message").textContent);
+    dialog.querySelector(confirmAnswer ? 'button[value="update"]' : "button:not([value])").click();
+  });
+  confirmObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["open"] });
   function tick(ms) { return new Promise(function (r) { setTimeout(r, ms || 0); }); }
   function note() { return document.getElementById("settings-update-note"); }
 
@@ -1493,6 +1505,7 @@ function fakeStats() {
   activeAbort = null;
 
   window.confirm = savedConfirm;
+  confirmObserver.disconnect();
   resetState();
 
   // ================================================
