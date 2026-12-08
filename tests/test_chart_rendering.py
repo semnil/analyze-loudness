@@ -305,16 +305,13 @@ def test_png_export_is_the_same_size_at_every_display_scale(kind, monkeypatch):
                                   {"data": data, "stats": stats})
                     page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
                     charts = page.evaluate("""() => chartCanvasRefs.map(ref => ({
-                        label: ref.label, box: _exportSize(ref.canvas), bitmap: {w: ref.canvas.width, h: ref.canvas.height}}))""")
+                        box: _exportSize(ref.canvas), bitmap: {w: ref.canvas.width, h: ref.canvas.height}}))""")
                     assert len(charts) == (5 if kind == "compare" else 4)
-                    # A histogram with no frame to draw keeps its initial bitmap, which is exported at its own size.
-                    unsized = [chart for chart in charts if kind == "silent" and "Distribution" in chart["label"]]
-                    assert len(unsized) == (2 if kind == "silent" else 0)
-                    assert all(chart["box"] == chart["bitmap"] for chart in unsized), (scale, unsized)
                     if scale in (1, 2):
-                        # A whole scale cuts no pixel, so the box is the bitmap; a border other than the one in common.css breaks this.
+                        # A whole scale cuts no pixel, so the box is the bitmap; a border other than the one in common.css,
+                        # or a chart that draws without sizing its bitmap, breaks this.
                         assert all(chart["bitmap"] == {"w": chart["box"]["w"] * scale, "h": chart["box"]["h"] * scale}
-                                   for chart in charts if chart not in unsized), (scale, charts)
+                                   for chart in charts), (scale, charts)
                     png = base64.b64decode(page.evaluate("data => captureImage(data)", data).split(",", 1)[1])
                     sizes[scale] = struct.unpack(">II", png[16:24])
                     page.close()

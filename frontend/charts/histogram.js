@@ -21,22 +21,6 @@ function _histDensity(filtered) {
 function renderHistogram(canvas, values, label, integrated, silenceThreshold) {
   silenceThreshold = silenceThreshold ?? -60;
   const filtered = values.filter(v => v > silenceThreshold);
-  if (filtered.length === 0) {
-    var ctx0 = canvas.getContext("2d");
-    var th0 = getTheme();
-    ctx0.clearRect(0, 0, canvas.width, canvas.height);
-    ctx0.fillStyle = th0.fgMuted;
-    ctx0.font = "13px " + CHART_FONT_FAMILY;
-    ctx0.textAlign = "center";
-    ctx0.textBaseline = "middle";
-    ctx0.fillText(window.i18n.t("chart.no_data_silence"), canvas.width / 2, canvas.height / 2);
-    return;
-  }
-
-  const lo = HIST_LO, hi = HIST_HI;
-  const nBins = HIST_BINS;
-  const density = _histDensity(filtered);
-  const maxDensity = Math.max(...density);
 
   const th = getTheme();
   const ctx = canvas.getContext("2d");
@@ -46,12 +30,25 @@ function renderHistogram(canvas, values, label, integrated, silenceThreshold) {
   canvas.width = w * dpr;
   canvas.height = h * dpr;
   ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+
+  if (filtered.length === 0) {
+    ctx.fillStyle = th.fgMuted;
+    ctx.font = "13px " + CHART_FONT_FAMILY;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(window.i18n.t("chart.no_data_silence"), w / 2, h / 2);
+    return;
+  }
+
+  const lo = HIST_LO, hi = HIST_HI;
+  const nBins = HIST_BINS;
+  const density = _histDensity(filtered);
+  const maxDensity = Math.max(...density);
 
   const pad = { top: 12, right: 20, bottom: 40, left: 50 };
   const pw = w - pad.left - pad.right;
   const ph = h - pad.top - pad.bottom;
-
-  ctx.clearRect(0, 0, w, h);
 
   // bars
   ctx.fillStyle = th.barFill;
