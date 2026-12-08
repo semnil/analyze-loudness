@@ -1443,10 +1443,26 @@ function _compareImageText(doc) {
   return { title: tImg("compare.title", { n: tracks.length }), lines };
 }
 
+// Mirror of the border of ".chart-row canvas" and ".chart-pair canvas" in py-analyze-common's common.css, in CSS px.
+const CHART_CANVAS_BORDER = 1;
+
+// The CSS size of the box a chart's bitmap covers, the same at every devicePixelRatio. uPlot's bitmap covers the
+// canvas's border box; the other charts size theirs from clientWidth / clientHeight, the box inside the border.
+// The bitmap divided by devicePixelRatio is not that size at a fractional ratio: the border is one device pixel
+// there, so the box inside it is higher, and the bitmap is cut to whole pixels.
+// A bitmap its chart did not size to that box keeps its own size, one CSS px a pixel: renderHistogram() with no
+// frame above the silence threshold writes its message on the canvas's initial 300 x 150 bitmap.
+function _exportSize(canvas) {
+  const border = canvas.closest(".uplot") ? 0 : 2 * CHART_CANVAS_BORDER;
+  const box = { w: canvas.offsetWidth - border, h: canvas.offsetHeight - border };
+  const dpr = window.devicePixelRatio || 1;
+  const sized = Math.abs(canvas.width / dpr - box.w) <= 2 && Math.abs(canvas.height / dpr - box.h) <= 2;
+  return sized ? box : { w: canvas.width, h: canvas.height };
+}
+
 function captureImage(data) {
   const text = data.compare ? _compareImageText(data) : _singleImageText(data);
 
-  const dpr = window.devicePixelRatio || 1;
   const SCALE = 2;
   const W = 1100;
   const PAD = 24;
@@ -1464,8 +1480,7 @@ function captureImage(data) {
   for (const ref of chartCanvasRefs) {
     const c = ref.canvas;
     if (!c || !c.width) continue;
-    const h = c.height / dpr;
-    const w = c.width / dpr;
+    const { w, h } = _exportSize(c);
     const label = ref.label || null;
     chartSizes.push({ canvas: c, w, h, label });
     if (label) totalH += 22;
