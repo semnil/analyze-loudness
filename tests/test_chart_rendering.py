@@ -279,13 +279,13 @@ def test_chart_text_is_drawn_in_the_font_of_the_page(kind, monkeypatch):
 
 
 @pytest.mark.skipif(not _HAS_PLAYWRIGHT, reason="playwright not installed")
-@pytest.mark.parametrize("kind", ["single", "compare"])
+@pytest.mark.parametrize("kind", ["single", "silent", "compare"])
 def test_png_export_is_the_same_size_at_every_display_scale(kind, monkeypatch):
     from analyze_loudness import gui
     from playwright.sync_api import sync_playwright
 
     monkeypatch.setattr(gui._updater, "status", lambda: {"supported": False, "launch_check": False})
-    data = track(-20, "First")
+    data = track(-120.7 if kind == "silent" else -20, "First")
     stats = None
     if kind == "compare":
         data = build_compare([data, track(-30, "Second")])
@@ -305,12 +305,16 @@ def test_png_export_is_the_same_size_at_every_display_scale(kind, monkeypatch):
                                   {"data": data, "stats": stats})
                     page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
                     charts = page.evaluate("""() => chartCanvasRefs.map(ref => ({
-                        box: _exportSize(ref.canvas), bitmap: {w: ref.canvas.width, h: ref.canvas.height}}))""")
+                        label: ref.label, box: _exportSize(ref.canvas), bitmap: {w: ref.canvas.width, h: ref.canvas.height}}))""")
                     assert len(charts) == (5 if kind == "compare" else 4)
+                    # A histogram with no frame to draw keeps its initial bitmap, which is exported at its own size.
+                    unsized = [chart for chart in charts if kind == "silent" and "Distribution" in chart["label"]]
+                    assert len(unsized) == (2 if kind == "silent" else 0)
+                    assert all(chart["box"] == chart["bitmap"] for chart in unsized), (scale, unsized)
                     if scale in (1, 2):
                         # A whole scale cuts no pixel, so the box is the bitmap; a border other than the one in common.css breaks this.
                         assert all(chart["bitmap"] == {"w": chart["box"]["w"] * scale, "h": chart["box"]["h"] * scale}
-                                   for chart in charts), (scale, charts)
+                                   for chart in charts if chart not in unsized), (scale, charts)
                     png = base64.b64decode(page.evaluate("data => captureImage(data)", data).split(",", 1)[1])
                     sizes[scale] = struct.unpack(">II", png[16:24])
                     page.close()

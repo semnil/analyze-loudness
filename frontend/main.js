@@ -1450,9 +1450,14 @@ const CHART_CANVAS_BORDER = 1;
 // canvas's border box; the other charts size theirs from clientWidth / clientHeight, the box inside the border.
 // The bitmap divided by devicePixelRatio is not that size at a fractional ratio: the border is one device pixel
 // there, so the box inside it is higher, and the bitmap is cut to whole pixels.
+// A bitmap its chart did not size to that box keeps its own size, one CSS px a pixel: renderHistogram() with no
+// frame above the silence threshold writes its message on the canvas's initial 300 x 150 bitmap.
 function _exportSize(canvas) {
   const border = canvas.closest(".uplot") ? 0 : 2 * CHART_CANVAS_BORDER;
-  return { w: canvas.offsetWidth - border, h: canvas.offsetHeight - border };
+  const box = { w: canvas.offsetWidth - border, h: canvas.offsetHeight - border };
+  const dpr = window.devicePixelRatio || 1;
+  const sized = Math.abs(canvas.width / dpr - box.w) <= 2 && Math.abs(canvas.height / dpr - box.h) <= 2;
+  return sized ? box : { w: canvas.width, h: canvas.height };
 }
 
 function captureImage(data) {
