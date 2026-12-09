@@ -900,7 +900,7 @@ function fakeStats() {
   resetState();
   var captured = null;
   var origCmpTimeline = window.renderCompareTimeline;
-  window.renderCompareTimeline = function(c, t, items) { captured = items; return { destroy: function(){}, ctx: null }; };
+  window.renderCompareTimeline = function(c, t, items) { captured = items; return fakeUPlot(c); };
   mockFetch(function() {
     return makeJsonResponse({ loaded: true, data: fakeCompare(), stats: fakeStats() });
   });
