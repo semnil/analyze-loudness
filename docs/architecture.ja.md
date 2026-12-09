@@ -140,7 +140,7 @@ graph LR
     t --> t_ejs["test_yt_dlp_ejs.py<br>入っている yt-dlp-ejs の版 (major.minor) とスクリプトのハッシュが、入っている yt-dlp の受け付けるものである<br>(analyze_common.testing.yt_dlp_ejs を走らせる)"]
     t --> t_tpl["test_third_party_licenses.py<br>THIRD_PARTY_LICENSES.txt が書く OS ごとの ffmpeg のライセンスと macOS のビルドのソースの在りか、<br>macOS のビルドがリンクするライブラリーの項目、そこが指すライセンスの全文と、それを同梱する spec / installer.iss<br>(analyze_common.testing.third_party_licenses を走らせる)、spec が build_assets/ffmpeg.json を THIRD_PARTY_LICENSES.txt と同じ階層に同梱すること、<br>macOS では libopus と dav1d の項目が指す ffmpeg-NOTICES.txt も同梱すること"]
     t --> t_fe["test_frontend.py<br>Playwright のヘッドレス Chromium のランナー"]
-    t --> t_chart["test_chart_rendering.py<br>実際のチャートのスクリプトを Chromium で描画し、そのピクセルを書き出す"]
+    t --> t_chart["test_chart_rendering.py<br>実際のチャートのスクリプトを Chromium で描画し、そのピクセルを書き出す<br>スクロールバーが出ても消えても、チャートを列の幅に合わせ、ツールチップをその左に収める"]
     t --> t_static["test_static_server.py<br>数を限った接続の集中の間も、最初のアセットが配信される"]
     t --> t_jsc["js_coverage.py<br>--js-coverage を付けると、Playwright のテストが走らせる frontend/*.js の V8 のカバレッジを LCOV で書く<br>(analyze-spectrum のものと同じファイル)"]
     t --> t_jsct["test_js_coverage.py<br>js_coverage.py: V8 の範囲と行の対応付け、書き出す LCOV<br>(analyze-spectrum のものと同じファイル)"]
@@ -364,6 +364,10 @@ Integrated は BS.1770 の絶対ゲート (-70 LUFS、loudness units relative to
   帯は実際の除外区間に収束する。
 - 数値サマリー (算入率 / 除外率 / しきい値) はチャート直下の `.gate-caption` に置き、
   合成した PNG には summary テキストの 1 行として焼き込む。
+
+### チャートの幅
+
+各チャートは、描くときの箱の幅を取る。その後でページの縦のスクロールバーが出たり消えたりすると (結果の残りの部分や後の変更でページが高く・低くなったとき)、結果の列 (`#results`) の幅が `resize` イベント無しに変わる。そのとき `frontend/main.js` の `_fitCharts()` が、uPlot のチャートにはラッパーの幅を与え直し (`setSize`)、canvas の幅が変わった canvas のチャートは描き直す (`chartCanvasRefs` の canvas のチャートの項目は、描く呼び出し `draw()` と、最後に描いたときの幅を持つ)。`_fitCharts()` は、チャートを描き終えるたびに (ページがそれで描かれる前に) 走り、`#results` を見る `ResizeObserver` を通して、列の大きさが変わった次のフレームでも走る。
 
 ## テスト
 

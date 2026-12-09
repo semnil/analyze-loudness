@@ -1,5 +1,7 @@
 let activeUPlots = [];
 // {canvas, label} per chart, in page order; label is baked into the PNG export.
+// A canvas chart's entry also has draw(), which draws it again, and width, the
+// canvas's width when it was last drawn (see _addCanvasChart()).
 let chartCanvasRefs = [];
 let lastRenderedData = null;
 let lastCompareStats = null;
@@ -103,6 +105,44 @@ window.addEventListener("resize", function () {
   if (!lastRenderedData) return;
   _afterResize(rerender);
 });
+
+// A chart takes its width when it is drawn.  The page's vertical scrollbar can
+// appear or go afterwards (the rest of the result, or a later change, makes the
+// page taller or shorter), which narrows or widens the result column without a
+// `resize` event.  This gives each uPlot chart its wrapper's width again and
+// draws again each canvas chart whose canvas changed width.
+function _fitCharts() {
+  activeUPlots.forEach(function (u) {
+    const wrap = u.root.parentElement;
+    if (wrap && wrap.clientWidth !== u.width) u.setSize({ width: wrap.clientWidth, height: u.height });
+  });
+  chartCanvasRefs.forEach(function (ref) {
+    if (ref.draw && ref.canvas.clientWidth !== ref.width) ref.draw();
+  });
+}
+
+// Runs _fitCharts() in the frame after the result column changes size.  The fit
+// waits for that frame: a size changed inside the observer's callback is
+// reported as a ResizeObserver loop.
+let _fitFrame = 0;
+new ResizeObserver(function () {
+  if (!_fitFrame) _fitFrame = requestAnimationFrame(function () {
+    _fitFrame = 0;
+    _fitCharts();
+  });
+}).observe(resultsEl);
+
+// Draws a canvas chart with draw() and lists it in chartCanvasRefs.
+function _addCanvasChart(canvas, label, draw) {
+  const ref = {
+    canvas, label, width: 0, draw: function () {
+      draw();
+      ref.width = canvas.clientWidth;
+    },
+  };
+  ref.draw();
+  chartCanvasRefs.push(ref);
+}
 
 function clearResults() {
   activeUPlots.forEach(u => u.destroy());
@@ -997,10 +1037,10 @@ function _renderCharts(data) {
   histRow.appendChild(histM);
 
   resultsEl.appendChild(histRow);
-  renderHistogram(canvasS, series.S, window.i18n.t("chart.label_short_term"), summary.integrated);
-  renderHistogram(canvasM, series.M, window.i18n.t("chart.label_momentary"), summary.integrated);
-  chartCanvasRefs.push({ canvas: canvasS, label: histSTitle.textContent },
-                      { canvas: canvasM, label: histMTitle.textContent });
+  _addCanvasChart(canvasS, histSTitle.textContent, () =>
+    renderHistogram(canvasS, series.S, window.i18n.t("chart.label_short_term"), summary.integrated));
+  _addCanvasChart(canvasM, histMTitle.textContent, () =>
+    renderHistogram(canvasM, series.M, window.i18n.t("chart.label_momentary"), summary.integrated));
 
   const segHeading = document.createElement("h3");
   segHeading.className = "chart-title";
@@ -1018,8 +1058,9 @@ function _renderCharts(data) {
   segCanvas.className = "segments-canvas";
   segDiv.appendChild(segCanvas);
   resultsEl.appendChild(segDiv);
-  renderSegments(segCanvas, series.t, series.S, summary.integrated);
-  chartCanvasRefs.push({ canvas: segCanvas, label: segHeading.textContent });
+  _addCanvasChart(segCanvas, segHeading.textContent, () =>
+    renderSegments(segCanvas, series.t, series.S, summary.integrated));
+  _fitCharts();
 }
 
 function _reRenderCharts() {
@@ -1264,8 +1305,8 @@ function _renderCompareCharts(doc, stats) {
     return { kind, field, canvas, label: title.textContent };
   });
   for (const h of hists) {
-    renderHistogramCompare(h.canvas, items.map(it => ({ n: it.n, color: it.color, values: it[h.field] })), h.kind);
-    chartCanvasRefs.push({ canvas: h.canvas, label: h.label });
+    _addCanvasChart(h.canvas, h.label, () =>
+      renderHistogramCompare(h.canvas, items.map(it => ({ n: it.n, color: it.color, values: it[h.field] })), h.kind));
   }
 
   const segHeading = document.createElement("h3");
@@ -1293,9 +1334,10 @@ function _renderCompareCharts(doc, stats) {
     canvas.className = "segments-canvas";
     segDiv.appendChild(canvas);
     resultsEl.appendChild(segDiv);
-    renderSegments(canvas, track.series.t, track.series.S, st.integrated, undefined, colors[k]);
-    chartCanvasRefs.push({ canvas, label: head.textContent });
+    _addCanvasChart(canvas, head.textContent, () =>
+      renderSegments(canvas, track.series.t, track.series.S, st.integrated, undefined, colors[k]));
   });
+  _fitCharts();
 }
 
 function _timelineAriaLabel(summary, series, st) {

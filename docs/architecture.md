@@ -140,7 +140,7 @@ graph LR
     t --> t_ejs["test_yt_dlp_ejs.py<br>the installed yt-dlp-ejs has the version (major.minor) and script hashes the installed yt-dlp accepts<br>(runs analyze_common.testing.yt_dlp_ejs)"]
     t --> t_tpl["test_third_party_licenses.py<br>the license of each platform's ffmpeg and where the source of the macOS build is, as THIRD_PARTY_LICENSES.txt states them,<br>the entries of the libraries the macOS build links, the license texts it points at, and the spec / installer.iss that bundle them<br>(runs analyze_common.testing.third_party_licenses), and that the spec bundles build_assets/ffmpeg.json next to the notice,<br>and on macOS ffmpeg-NOTICES.txt, which the libopus and dav1d entries point at"]
     t --> t_fe["test_frontend.py<br>Playwright headless Chromium runner"]
-    t --> t_chart["test_chart_rendering.py<br>renders the real chart scripts and exports their pixels in Chromium"]
+    t --> t_chart["test_chart_rendering.py<br>renders the real chart scripts and exports their pixels in Chromium<br>fits the charts to the column when the scrollbar comes or goes, and keeps a tooltip left of it"]
     t --> t_static["test_static_server.py<br>initial assets are served during bounded connection bursts"]
     t --> t_jsc["js_coverage.py<br>with --js-coverage, the V8 coverage of frontend/*.js that the Playwright tests run, written as LCOV<br>(the same file as analyze-spectrum's)"]
     t --> t_jsct["test_js_coverage.py<br>js_coverage.py: matching V8 ranges to lines, and the LCOV it writes<br>(the same file as analyze-spectrum's)"]
@@ -363,6 +363,10 @@ with excluded blocks in amber (at or below the relative gate) / slate (at or bel
   the band converges to the actual excluded ranges.
 - The numeric summary (included ratio / excluded ratio / threshold) is placed in `.gate-caption` directly below the chart,
   and is burned into the composite PNG as one line of the summary text.
+
+### Chart width
+
+Each chart takes its width from its box when it is drawn. The page's vertical scrollbar can appear or go after that (the rest of the result, or a later change, makes the page taller or shorter), which changes the width of the result column (`#results`) without a `resize` event. `_fitCharts()` in `frontend/main.js` then gives each uPlot chart its wrapper's width again (`setSize`) and draws again each canvas chart whose canvas changed width (a canvas chart's entry in `chartCanvasRefs` keeps the call that draws it, `draw()`, and the width it was last drawn at). It runs at the end of each drawing of the charts, before the page is painted with them, and, through a `ResizeObserver` on `#results`, in the frame after the column changes size.
 
 ## Tests
 
