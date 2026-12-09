@@ -1466,7 +1466,7 @@ function captureImage(data) {
 
   // Header: title + summary text block
   totalH += 32; // title
-  totalH += LINE * (text.lines.length + 2) + 12; // summary lines + spacing
+  totalH += LINE * text.lines.length + 12 + 8; // summary lines, and the gaps above and under the separator
 
   // Chart titles are baked into the composite PNG only.  The HTML uses
   // .chart-title above each canvas; the canvas bitmap itself has no text, so
