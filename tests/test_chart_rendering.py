@@ -321,3 +321,58 @@ def test_png_export_is_the_same_size_at_every_display_scale(kind, monkeypatch):
     finally:
         server.shutdown()
         server.server_close()
+
+
+@pytest.mark.skipif(not _HAS_PLAYWRIGHT, reason="playwright not installed")
+@pytest.mark.parametrize("kind", ["single", "compare"])
+def test_png_export_is_as_high_as_what_it_draws(kind, monkeypatch):
+    from analyze_loudness import gui
+    from playwright.sync_api import sync_playwright
+
+    monkeypatch.setattr(gui._updater, "status", lambda: {"supported": False, "launch_check": False})
+    data = track(-20, "First")
+    stats = None
+    if kind == "compare":
+        data = build_compare([data, track(-30, "Second")])
+        stats = [truncated_stats(item) for item in data["compare"]["tracks"]]
+    server = _app_server("analyze_loudness.gui")
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            try:
+                shrunk, rest = {}, {}
+                for width in (1000, 1400):
+                    page = browser.new_page(viewport={"width": width, "height": 800}, locale="en-US")
+                    page.goto(f"http://127.0.0.1:{server.server_port}/index.html")
+                    page.evaluate("window.analyzeUpdate.ready")
+                    page.evaluate("window.i18n.setLang('en')")
+                    page.evaluate("({data, stats}) => { clearResults(); if (stats) renderCompare(data, stats); else render(data); }",
+                                  {"data": data, "stats": stats})
+                    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+                    drawn = page.evaluate("""data => {
+                        const calls = [];
+                        const drawImage = CanvasRenderingContext2D.prototype.drawImage;
+                        CanvasRenderingContext2D.prototype.drawImage = function (source, x, y, w, h) {
+                            calls.push({w, h});
+                            return drawImage.apply(this, arguments);
+                        };
+                        try {
+                            return {url: captureImage(data), calls, boxes: chartCanvasRefs.map(ref => _exportSize(ref.canvas))};
+                        } finally {
+                            CanvasRenderingContext2D.prototype.drawImage = drawImage;
+                        }
+                    }""", data)
+                    assert len(drawn["calls"]) == len(drawn["boxes"]) == (5 if kind == "compare" else 4)
+                    shrunk[width] = [call["w"] < box["w"] for call, box in zip(drawn["calls"], drawn["boxes"])]
+                    png = base64.b64decode(drawn["url"].split(",", 1)[1])
+                    rest[width] = struct.unpack(">II", png[16:24])[1] / 2 - sum(call["h"] for call in drawn["calls"])
+                    page.close()
+                # The wide page has a chart wider than the PNG's content, which is drawn smaller; the narrow one has none.
+                assert any(shrunk[1400]) and not any(shrunk[1000]), shrunk
+                # What the PNG holds beside its charts does not depend on the page's width; the height is a whole CSS px.
+                assert abs(rest[1400] - rest[1000]) < 1, rest
+            finally:
+                browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
