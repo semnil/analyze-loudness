@@ -1199,6 +1199,20 @@ class TestUiSettingsEndpoint:
         gui_mod.main()
         assert webview.create_window.call_args.kwargs["background_color"] == (BG_DARK if theme == "dark" else BG_LIGHT)
 
+    def test_window_opens_where_the_shared_library_centers_it(self, update_settings, monkeypatch):
+        import analyze_loudness.gui as gui_mod
+        webview = MagicMock()
+        asked = []
+        monkeypatch.setattr(gui_mod, "webview", webview)
+        monkeypatch.setattr(gui_mod, "hold_instance_mutex", MagicMock())
+        monkeypatch.setattr(gui_mod, "_HTTPServer", MagicMock(return_value=MagicMock(server_address=("127.0.0.1", 1))))
+        monkeypatch.setattr(gui_mod, "_window", None)
+        monkeypatch.setattr(gui_mod, "centered_window_position", lambda w, h: asked.append((w, h)) or (360, 70))
+        gui_mod.main()
+        kwargs = webview.create_window.call_args.kwargs
+        assert asked == [(kwargs["width"], kwargs["height"])] == [(1200, 900)]
+        assert (kwargs["x"], kwargs["y"]) == (360, 70)
+
     def test_window_keeps_its_color_until_the_page_paints(self, update_settings, monkeypatch):
         import analyze_loudness.gui as gui_mod
         webview = MagicMock()
