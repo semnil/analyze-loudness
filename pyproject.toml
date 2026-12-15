@@ -26,6 +26,9 @@ analyze-loudness-gui = "analyze_loudness.gui:main"
 [tool.hatch.version]
 path = "src/analyze_loudness/__init__.py"
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 # Measures this package only; vendor/py-analyze-common is measured by its own repository's CI.
 [tool.coverage.run]
 source_pkgs = ["analyze_loudness"]
