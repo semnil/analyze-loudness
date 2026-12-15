@@ -66,6 +66,65 @@ def test_p10_p90_drawn_at_their_own_positions():
     plt.close(fig)
 
 
+@pytest.fixture
+def distributions(monkeypatch):
+    axes = []
+
+    def capture(*args, **kwargs):
+        axes.extend(ax for ax in plt.gcf().axes if ax.get_title().endswith(" Distribution"))
+
+    monkeypatch.setattr(plt, "savefig", capture)
+    return axes
+
+
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize("level", [-70.0, -57.8, -5.4])
+def test_single_empty_histograms_keep_only_existing_labels(distributions, level):
+    t, values = _series(100, level)
+    plot_analysis(t, values, values, {}, "x", "single.png")
+    short, momentary = distributions
+    for ax in (short, momentary):
+        assert not ax.patches
+        if level == -70.0:
+            assert ax.get_legend() is None
+        else:
+            assert [label.get_text() for label in ax.get_legend().get_texts()] == [f"Median: {level:.1f}"]
+
+
+@pytest.mark.filterwarnings("error")
+def test_short_recording_keeps_the_momentary_histogram(distributions):
+    t, momentary = _series(10, -21.0)
+    short = np.full_like(momentary, -120.7)
+    plot_analysis(t, momentary, short, {"integrated": -21.0}, "x", "single.png")
+    short_ax, momentary_ax = distributions
+    assert not short_ax.patches
+    assert [text.get_text() for text in short_ax.get_legend().get_texts()] == ["I: -21.0"]
+    area = sum(bar.get_height() * bar.get_width() for bar in momentary_ax.patches)
+    assert area == pytest.approx(1.0)
+    assert [text.get_text() for text in momentary_ax.get_legend().get_texts()] == ["Median: -21.0"]
+
+
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize("levels, labels", [
+    ([-70.0, -70.0], []),
+    ([-57.8, -5.4], []),
+    ([-57.8, -21.0], ["2"]),
+    ([-55.0, -5.5], ["1", "2"]),
+])
+def test_comparison_legend_lists_only_tracks_in_the_bins(distributions, levels, labels):
+    doc = build_compare([_doc(*_series(100, level), str(i)) for i, level in enumerate(levels)])
+    plot_compare(doc, [truncated_stats(tr) for tr in doc["compare"]["tracks"]], "compare.png")
+    short, momentary = distributions
+    for ax in (short, momentary):
+        assert len(ax.patches) == len(labels)
+        legend = ax.get_legend()
+        if labels:
+            assert [label.get_text() for label in legend.get_texts()] == labels
+        else:
+            assert legend is None
+
+
+@pytest.mark.filterwarnings("error")
 def test_silent_recording_draws_with_missing_values(tmp_path):
     # Every frame is below the silence threshold: the statistics are None ("N/A"),
     # the histograms hold nothing and every 5-minute segment is empty.

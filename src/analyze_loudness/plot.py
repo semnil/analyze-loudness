@@ -52,6 +52,28 @@ def _draw_p10_p90(ax, x: np.ndarray, p10s: np.ndarray, p90s: np.ndarray) -> None
         ax.hlines(ends, x - 0.08, x + 0.08, colors="gray", alpha=0.6, linewidth=1)
 
 
+_HISTOGRAM_BINS = np.arange(-55, -5, 0.5)
+
+
+def _draw_histogram(ax, values: np.ndarray, **kwargs) -> None:
+    # Density is undefined when no sample falls in a bin. The last bin includes its right edge.
+    bins = _HISTOGRAM_BINS
+    in_range = (values > SILENCE_THRESHOLD) & (values >= bins[0]) & (values <= bins[-1])
+    if np.any(in_range):
+        ax.hist(values[in_range], bins=bins, density=True, **kwargs)
+
+
+def _finish_histogram(ax, name: str, columns: int = 1) -> None:
+    ax.set_xlabel(f"{name} Loudness (LUFS)")
+    ax.set_ylabel("Density")
+    ax.set_title(f"{name} Distribution")
+    if not ax.has_data():
+        ax.set_xlim(_HISTOGRAM_BINS[0], _HISTOGRAM_BINS[-1])
+    if ax.get_legend_handles_labels()[0]:
+        ax.legend(fontsize=9, ncol=columns)
+    ax.grid(True, alpha=0.3)
+
+
 def plot_analysis(
     t: np.ndarray,
     M: np.ndarray,
@@ -75,6 +97,7 @@ def plot_analysis(
     S_smooth = _moving_avg(Sd)
 
     intg = summary.get("integrated", np.nan)
+    has_integrated = intg is not None and np.isfinite(intg)
     true_peak = summary.get("true_peak", float("nan"))
     lra = summary.get("lra", float("nan"))
     c = "#9C27B0"
@@ -160,8 +183,9 @@ def plot_analysis(
     ax0.fill_between(td, Sd, -70, alpha=0.15, color=c)
     ax0.plot(td, Sd, color=c, alpha=0.25, linewidth=0.4)
     ax0.plot(td, S_smooth, color=c, linewidth=2, label="60s moving avg")
-    ax0.axhline(intg, color=c, linestyle="-", alpha=0.7, linewidth=1.2,
-                label=f"I: {intg:.1f} LUFS")
+    if has_integrated:
+        ax0.axhline(intg, color=c, linestyle="-", alpha=0.7, linewidth=1.2,
+                    label=f"I: {intg:.1f} LUFS")
     ax0.axhline(-23, color="#4CAF50", linestyle="--", alpha=0.5, linewidth=1.2,
                 label="Target \u221223 LUFS")
     ax0.axhline(-14, color="#F44336", linestyle=":", alpha=0.4, linewidth=1.2,
@@ -174,36 +198,18 @@ def plot_analysis(
     ax0.legend(loc="upper right", fontsize=9)
     ax0.grid(True, alpha=0.3)
 
-    # ---- Row 2 left: Short-term histogram ----
-    ax1 = fig.add_subplot(gs[2, 0])
-    S_valid = S[S > SILENCE_THRESHOLD]
-    bins = np.arange(-55, -5, 0.5)
-    ax1.hist(S_valid, bins=bins, alpha=0.7, color=c, density=True)
-    ax1.axvline(intg, color=c, linestyle="-", alpha=0.8, linewidth=2,
-                label=f"I: {intg:.1f}")
-    if len(S_valid) > 0:
-        med_s = float(np.median(S_valid))
-        ax1.axvline(med_s, color="white", linestyle="--", alpha=0.8, linewidth=1.5,
-                    label=f"Median: {med_s:.1f}")
-    ax1.set_xlabel("Short-term Loudness (LUFS)")
-    ax1.set_ylabel("Density")
-    ax1.set_title("Short-term Distribution")
-    ax1.legend(fontsize=9)
-    ax1.grid(True, alpha=0.3)
-
-    # ---- Row 2 right: Momentary histogram ----
-    ax2 = fig.add_subplot(gs[2, 1])
-    M_valid = M[M > SILENCE_THRESHOLD]
-    ax2.hist(M_valid, bins=bins, alpha=0.7, color=c, density=True)
-    if len(M_valid) > 0:
-        med_m = float(np.median(M_valid))
-        ax2.axvline(med_m, color="white", linestyle="--", alpha=0.8, linewidth=1.5,
-                    label=f"Median: {med_m:.1f}")
-    ax2.set_xlabel("Momentary Loudness (LUFS)")
-    ax2.set_ylabel("Density")
-    ax2.set_title("Momentary Distribution")
-    ax2.legend(fontsize=9)
-    ax2.grid(True, alpha=0.3)
+    # ---- Row 2: Short-term and momentary histograms ----
+    for column, (values, stats) in enumerate(((S, st), (M, mo))):
+        ax = fig.add_subplot(gs[2, column])
+        _draw_histogram(ax, values, alpha=0.7, color=c)
+        if column == 0 and has_integrated:
+            ax.axvline(intg, color=c, linestyle="-", alpha=0.8, linewidth=2,
+                       label=f"I: {intg:.1f}")
+        median = stats["median"]
+        if median is not None:
+            ax.axvline(median, color="white", linestyle="--", alpha=0.8, linewidth=1.5,
+                       label=f"Median: {median:.1f}")
+        _finish_histogram(ax, stats["label"])
 
     # ---- Row 3: 5-minute segment bars ----
     ax3 = fig.add_subplot(gs[3, :])
@@ -219,7 +225,8 @@ def plot_analysis(
     ax3.set_xlabel("Time Segment (min)")
     ax3.set_ylabel("Mean Short-term LUFS")
     ax3.set_title("5-Minute Segment Average (error bars: P10\u2013P90)")
-    ax3.axhline(intg, color=c, linestyle="-", alpha=0.5, linewidth=1)
+    if has_integrated:
+        ax3.axhline(intg, color=c, linestyle="-", alpha=0.5, linewidth=1)
     ax3.grid(True, alpha=0.3, axis="y")
 
     plt.savefig(out_path, dpi=150, bbox_inches="tight", facecolor="white", edgecolor="none")
@@ -308,21 +315,12 @@ def plot_compare(doc: dict, stats: list[dict], out_path: str) -> None:
     ax0.legend(loc="upper right", fontsize=9, ncol=n + 1)
     ax0.grid(True, alpha=0.3)
 
-    bins = np.arange(-55, -5, 0.5)
     for column, (key, name) in enumerate(((1, "Short-term"), (2, "Momentary"))):
         ax = fig.add_subplot(gs[2, column])
         for i, arr in enumerate(arrays):
-            v = arr[key]
-            v = v[np.isfinite(v) & (v > SILENCE_THRESHOLD)]
-            if len(v) == 0:
-                continue
-            ax.hist(v, bins=bins, density=True, histtype="step", linewidth=1.6,
-                    color=TRACK_COLORS[i], label=str(i + 1))
-        ax.set_xlabel(f"{name} Loudness (LUFS)")
-        ax.set_ylabel("Density")
-        ax.set_title(f"{name} Distribution")
-        ax.legend(fontsize=9, ncol=n)
-        ax.grid(True, alpha=0.3)
+            _draw_histogram(ax, arr[key], histtype="step", linewidth=1.6,
+                            color=TRACK_COLORS[i], label=str(i + 1))
+        _finish_histogram(ax, name, columns=n)
 
     for i, (t, S, _M) in enumerate(arrays):
         ax = fig.add_subplot(gs[3 + i, :])
