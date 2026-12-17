@@ -82,7 +82,7 @@ graph LR
     wf --> wf_ci["ci.yaml<br>PR / push<br>Python パッケージと frontend/*.js のカバレッジを付けて pytest を走らせ、両方を Codecov へ上げる<br>apt のパッケージファイルと Playwright のブラウザをキャッシュし、保存するのは PR 以外の走行だけ"]
     wf --> wf_rel["release.yaml<br>v* タグ / タグに対する workflow_dispatch"]
     wf --> wf_tag["tag-release.yml<br>master への push の CI が成功した後、またはコミットを渡した workflow_dispatch で: それが版上げなら、そのコミットにタグを付けて release.yaml を起動する"]
-    wf --> wf_ffw["ffmpeg-watch.yml<br>毎日、semnil/ffmpeg-macos-build の新しいリリースか、BtbN/FFmpeg-Builds の Windows 向けの新しい系列を検出し、固定値の更新と版上げの PR を<br>GitHub App のトークンで作って、レビューなしでマージする<br>detect が接続できないときは、自分自身を dispatch して別のランナーで detect をやり直す (3 回まで)"]
+    wf --> wf_ffw["ffmpeg-watch.yml<br>毎日、semnil/ffmpeg-macos-build の新しいリリース、BtbN/FFmpeg-Builds の Windows 向けの新しい系列、<br>最新のリリースと違う yt-dlp の固定値 (Dependabot が動かす) のどれかを検出し、<br>版上げの PR を (ffmpeg の固定値が変わるときは、その更新の PR に続けて)<br>GitHub App のトークンで作って、レビューなしでマージする<br>detect が接続できないときは、自分自身を dispatch して別のランナーで detect をやり直す (3 回まで)"]
     wf --> wf_fbd["ffmpeg-build-dispatch.yml<br>毎日、GitHub App のトークンで semnil/ffmpeg-macos-build に repository_dispatch のイベント check-upstream を送り、<br>そのリポジトリの、sources.json より新しい FFmpeg・libopus・dav1d のリリースの確認を起動する (そのリポジトリは自分のスケジュールを持たない)"]
     wf --> wf_chk["workflow-checks.yml<br>全ての PR で、uses: の SHA 固定と同一リポジトリ参照の規則を検査する"]
     wf --> wf_chkt["workflow-checks-test.yml<br>その検査のフィクスチャのテスト、dependabot-auto-merge.yml のトリガー・条件・自動マージの判定のテスト、<br>tag-release.yml のタグ付けの手順のテスト、ffmpeg-watch.yml の land の手順と detect のやり直しのテストを走らせる"]
