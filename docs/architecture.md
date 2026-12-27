@@ -7,7 +7,8 @@
 analyze-loudness analyzes the audio loudness of YouTube videos and local audio files in compliance with ITU-R BS.1770 (the International Telecommunication Union's loudness measurement recommendation, BS.1770 below) and EBU R128 (the European Broadcasting Union's loudness recommendation).
 It can run locally as a command-line interface (CLI) tool, and is also provided as a Windows / macOS graphical user interface (GUI) application (pywebview).
 
-The GUI's page talks to a local Hypertext Transfer Protocol (HTTP) server, which streams its progress and result as newline-delimited JavaScript Object Notation (JSON) lines (NDJSON). The audio of a Uniform Resource Locator (URL) comes from yt-dlp's Python application programming interface (API).
+The graphical interface uses pywebview and a local Hypertext Transfer Protocol (HTTP) server. The server sends each progress update or result as a JavaScript Object Notation (JSON) object on its own line. This format is called newline-delimited JSON (NDJSON).
+When the input is a Uniform Resource Locator (URL), the app uses the yt-dlp Python application programming interface (API) to download the audio.
 
 ```mermaid
 graph LR
@@ -342,7 +343,7 @@ How an update runs, what is verified and how each OS applies it are in [py-analy
 ### GATE lane
 
 Integrated aggregates only the 400 ms blocks that pass the BS.1770 absolute gate (-70 loudness units relative to full scale, LUFS) and relative gate (the mean of the blocks that passed the absolute gate -10 LU).
-A 12 px high GATE band in the timeline's x-axis gutter (between the plot area and the tick labels) shows this selection,
+The timeline shows which blocks pass the gates in a 12 px high GATE band between the plot and the x-axis tick labels,
 with excluded blocks in amber (at or below the relative gate) / slate (at or below the absolute gate).
 
 - **Exclude ffmpeg's 3 warm-up frames**. Frames are output every 100 ms, but the Momentary window is 400 ms,
