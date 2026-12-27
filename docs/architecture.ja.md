@@ -7,7 +7,8 @@
 analyze-loudness は YouTube 動画とローカル音声ファイルの音声ラウドネスを ITU-R BS.1770 (国際電気通信連合のラウドネス測定の勧告。以下 BS.1770) と EBU R128 (欧州放送連合のラウドネスの勧告) に準拠して分析するツール。
 コマンドラインインターフェース (CLI) のツールとしてローカルで実行でき、Windows / macOS のグラフィカルユーザーインターフェース (GUI) アプリケーション (pywebview) としても提供する。
 
-GUI のページはローカルの Hypertext Transfer Protocol (HTTP) サーバーと通信する。サーバーは進捗と結果を、1 行に 1 つの JavaScript Object Notation (JSON) を置いた形式 (NDJSON、newline-delimited JSON) でストリーミングする。Uniform Resource Locator (URL) の音声は yt-dlp の Python のアプリケーションプログラミングインターフェース (API) で取得する。
+画面の表示には pywebview を使う。ローカルの Hypertext Transfer Protocol (HTTP) サーバーは、進捗と解析結果を JavaScript Object Notation (JSON) 形式で順次返す。1 行に 1 個の JSON オブジェクトを送るこの形式を newline-delimited JSON (NDJSON) と呼ぶ。
+入力がウェブ上のアドレス (Uniform Resource Locator、URL) の場合、アプリは yt-dlp の Python 用アプリケーションプログラミングインターフェース (API) を使って音声をダウンロードする。
 
 ```mermaid
 graph LR
@@ -79,7 +80,7 @@ graph LR
     root["analyze-loudness/"]
     root --> wf[".github/workflows/"]
     wf --> wf_issue["issue-auto-assign.yml<br>新規 Issue の担当者に semnil を追加し、PR で割り当てテストを実行する"]
-    wf --> wf_ci["ci.yaml<br>PR / push<br>Python パッケージと frontend/*.js のカバレッジを付けて pytest を走らせ、両方を Codecov へ上げる<br>apt のパッケージファイルと Playwright のブラウザをキャッシュし、保存するのは PR 以外の走行だけ"]
+    wf --> wf_ci["ci.yaml<br>PR / push<br>Python パッケージと frontend/*.js のカバレッジを付けて pytest を走らせ、両方を Codecov へ上げる<br>apt のパッケージファイルと Playwright のブラウザーをキャッシュし、保存するのは PR 以外の走行だけ"]
     wf --> wf_rel["release.yaml<br>v* タグ / タグに対する workflow_dispatch"]
     wf --> wf_tag["tag-release.yml<br>master への push の CI が成功した後、またはコミットを渡した workflow_dispatch で: それが版上げなら、そのコミットにタグを付けて release.yaml を起動する"]
     wf --> wf_ffw["ffmpeg-watch.yml<br>毎日、semnil/ffmpeg-macos-build の新しいリリース、BtbN/FFmpeg-Builds の Windows 向けの新しい系列、<br>最新のリリースと違う yt-dlp の固定値 (Dependabot が動かす) のどれかを検出し、<br>版上げの PR を (ffmpeg の固定値が変わるときは、その更新の PR に続けて)<br>GitHub App のトークンで作って、レビューなしでマージする<br>detect が接続できないときは、自分自身を dispatch して別のランナーで detect をやり直す (3 回まで)"]
@@ -134,7 +135,7 @@ graph LR
     t --> t_plot["test_plot.py"]
     t --> t_pkg["test_package.py<br>パッケージが sys.path に 1 度だけ入れる vendor/py-analyze-common の項目"]
     t --> t_upd["test_update.py<br>UPDATE_CONFIG と、それに一致する installer.iss / spec / release.yaml"]
-    t --> t_ffb["test_ffmpeg_binary.py<br>PATH の ffmpeg / ffprobe をアプリのパーサーで読む<br>(EXPECT_FFMPEG_DIR が同梱のバイナリを指す)"]
+    t --> t_ffb["test_ffmpeg_binary.py<br>PATH の ffmpeg / ffprobe をアプリのパーサーで読む<br>(EXPECT_FFMPEG_DIR が同梱のバイナリーを指す)"]
     t --> t_rwf["test_release_workflow.py<br>release.yaml が配布物の中の ffmpeg / ffprobe に test_ffmpeg_binary.py を走らせる。<br>書き込めるのは create-release だけで、それは Python を走らせない。UPDATE_SIGNING_KEY を持つジョブのトークンは読み取り専用で、<br>ハッシュで固定した yt-dlp だけを入れる。Developer ID の identity は codesign の直前に取り込み、<br>codesign が終わると削除する。リリースのジョブはパッケージを requirements/*.txt からだけ入れ、<br>ビルドの道具を SHA256 を照合してから入れる。requirements/release.txt は pyproject.toml を満たし、<br>どの requirements/*.txt も、自分の固定値を制約にして解決すると、同じ環境マーカーの下で、固定しているパッケージとちょうど同じになる<br>(py-analyze-common の analyze_common.testing.release_workflow を走らせる)"]
     t --> t_font["test_chart_font.py<br>どのスクリプトも独自のフォントを名指ししない (analyze_common.testing.chart_font を走らせる)"]
     t --> t_ejs["test_yt_dlp_ejs.py<br>入っている yt-dlp-ejs の版 (major.minor) とスクリプトのハッシュが、入っている yt-dlp の受け付けるものである<br>(analyze_common.testing.yt_dlp_ejs を走らせる)"]
@@ -146,7 +147,7 @@ graph LR
     t --> t_jsct["test_js_coverage.py<br>js_coverage.py: V8 の範囲と行の対応付け、書き出す LCOV<br>(analyze-spectrum のものと同じファイル)"]
     t --> tf["frontend/"]
     tf --> tf_html["test_ui.html<br>テストハーネスのページ (DOM + スタブ)"]
-    tf --> tf_js["test_ui.js<br>ブラウザで走る UI の状態のテスト"]
+    tf --> tf_js["test_ui.js<br>ブラウザーで走る UI の状態のテスト"]
     root --> docs["docs/"]
     docs --> docs_arch["architecture.md"]
     docs --> docs_arch_ja["architecture.ja.md"]
@@ -284,7 +285,7 @@ GUI の `/analyze` エンドポイントは `application/x-ndjson` でストリ�
 
 入力の検証の失敗 (URL/duration の型/範囲不正) は HTTP 400 + JSON で返す。
 それ以降のダウンロード・解析フェーズで発生したエラーは **HTTP 200 + NDJSON `{"type":"error","error":"..."}`** として返る。
-応答ヘッダ送信後に HTTP ステータスを変更できないための設計上の契約であり、クライアントは HTTP ステータスだけでなく NDJSON の `type` フィールドで成否を判定する。
+応答ヘッダー送信後に HTTP ステータスを変更できないための設計上の契約であり、クライアントは HTTP ステータスだけでなく NDJSON の `type` フィールドで成否を判定する。
 `Content-Length` / `Transfer-Encoding: chunked` は付与せず、フレーム境界は `Connection: close` で確定させる。
 
 警告イベント (ffmpeg が 0 以外で終了したときに送る。ステータス欄に表示し、stderr から解析できた分で処理を続ける):
@@ -343,7 +344,7 @@ CSS 変数 (`--bg`, `--text`, `--accent` 等。共通分は `vendor/py-analyze-c
 
 Integrated は BS.1770 の絶対ゲート (-70 LUFS、loudness units relative to full scale) と相対ゲート (絶対ゲート通過ブロックの平均 -10 LU) を
 越えた 400 ms ブロックだけを集計する。
-タイムラインの x 軸ガター (プロット領域とメモリラベルの間) に置いた高さ 12 px の GATE 帯がこの取捨を示し、
+タイムラインでは、グラフと横軸の目盛りのラベルの間に、高さ 12 px の GATE 帯を表示する。
 除外ブロックを琥珀色 (相対ゲート以下) / スレート (絶対ゲート以下) で表す。
 
 - **ffmpeg のウォームアップ 3 フレームを除外する**。100 ms ごとに出力されるが Momentary 窓は 400 ms
@@ -373,11 +374,11 @@ Integrated は BS.1770 の絶対ゲート (-70 LUFS、loudness units relative to
 
 ### フロントエンドの UI テスト
 
-`tests/frontend/test_ui.html` + `tests/frontend/test_ui.js` は `tests/test_frontend.py` (Playwright + ヘッドレス Chromium) を通して走る。確かめるのは `fmt`、`_setBusy`、`_addTip`、テーマと言語の切り替え、/analyze + /load の fetch のモックの経路、辞書のキーの網羅など。ハーネスは、更新の確認の JSON の応答が通常のときと遅れるときの両方で走る。インストールを受け入れるケースは、インストールのリクエストを待ってからその中身を調べる。`test_frontend.py` は、パーセントエンコードした非 ASCII のアップロードのファイル名も、アプリケーションのページを通して確かめる。静的なサーバーとアプリケーションのページのサーバーは、リクエストの待ち列の大きさを共有する。`test_static_server.py` は最初に HTML を配信し、その後、数を限った接続の集中の中でスクリプトの応答の本文を確かめ、その集中が接続し終わるまで最初の accept を保留する。`tests/frontend/test_ui.html` は、言語を決めるためと保存を確かめるために、`window.analyzeSettings` のスタブ (言語 en、テーマ light。保存は送らずに記録する) を `frontend/i18n.js` の前に置く。`tests/conftest.py` の `_isolated_settings` は、各テストのアプリの設定ファイルを一時フォルダに向ける。
+`tests/frontend/test_ui.html` + `tests/frontend/test_ui.js` は `tests/test_frontend.py` (Playwright + ヘッドレス Chromium) を通して走る。確かめるのは `fmt`、`_setBusy`、`_addTip`、テーマと言語の切り替え、/analyze + /load の fetch のモックの経路、辞書のキーの網羅など。ハーネスは、更新の確認の JSON の応答が通常のときと遅れるときの両方で走る。インストールを受け入れるケースは、インストールのリクエストを待ってからその中身を調べる。`test_frontend.py` は、パーセントエンコードした非 ASCII のアップロードのファイル名も、アプリケーションのページを通して確かめる。静的なサーバーとアプリケーションのページのサーバーは、リクエストの待ち列の大きさを共有する。`test_static_server.py` は最初に HTML を配信し、その後、数を限った接続の集中の中でスクリプトの応答の本文を確かめ、その集中が接続し終わるまで最初の accept を保留する。`tests/frontend/test_ui.html` は、言語を決めるためと保存を確かめるために、`window.analyzeSettings` のスタブ (言語 en、テーマ light。保存は送らずに記録する) を `frontend/i18n.js` の前に置く。`tests/conftest.py` の `_isolated_settings` は、各テストのアプリの設定ファイルを一時フォルダーに向ける。
 
 ### JavaScript のカバレッジ
 
-`--js-coverage=PATH` を付けると、`tests/js_coverage.py` は、テストが開く全ての Chromium のページで、ページが何かを読み込む前に V8 の precise coverage を始める。採取するのは、テストが始めるナビゲーション (`goto`、`reload`、`go_back`、`go_forward`) のそれぞれの前 (ナビゲーションは文書のスクリプトを置き去りにする) と、ページ・そのコンテキスト・そのブラウザが閉じられるときで、採取のたびに前回からのカウントを足す。数える対象は `frontend/` のうち `frontend/vendor/` の外にあるスクリプトで、プロジェクトのルートから配信されたもの (`/frontend/main.js`、`tests/frontend/test_ui.html`) もアプリのハンドラーが配信したもの (`/main.js`) も含み、その全てを LCOV として PATH に書く。どのテストも読み込まなかったスクリプトはヒット 0 で書く。行のヒット数は、その行のコード全体を含む最も内側の V8 の範囲のカウントを、ページをまたいで合計したもの。空行と、コメントで始まる行は数えない。ページが、ディスク上のファイルと長さの違うスクリプトを走らせたテストは失敗にする。py-analyze-common のスクリプト (`/common/*.js`) は数えない。
+`--js-coverage=PATH` を付けると、`tests/js_coverage.py` は、テストが開く全ての Chromium のページで、ページが何かを読み込む前に V8 の precise coverage を始める。採取するのは、テストが始めるナビゲーション (`goto`、`reload`、`go_back`、`go_forward`) のそれぞれの前 (ナビゲーションは文書のスクリプトを置き去りにする) と、ページ・そのコンテキスト・そのブラウザーが閉じられるときで、採取のたびに前回からのカウントを足す。数える対象は `frontend/` のうち `frontend/vendor/` の外にあるスクリプトで、プロジェクトのルートから配信されたもの (`/frontend/main.js`、`tests/frontend/test_ui.html`) もアプリのハンドラーが配信したもの (`/main.js`) も含み、その全てを LCOV として PATH に書く。どのテストも読み込まなかったスクリプトはヒット 0 で書く。行のヒット数は、その行のコード全体を含む最も内側の V8 の範囲のカウントを、ページをまたいで合計したもの。空行と、コメントで始まる行は数えない。ページが、ディスク上のファイルと長さの違うスクリプトを走らせたテストは失敗にする。py-analyze-common のスクリプト (`/common/*.js`) は数えない。
 
 ## ビルドと配布
 
@@ -399,7 +400,7 @@ python build.py --installer  # + Inno Setup インストーラー (Windows) / DM
 
 ビルドの流れ:
 1. `build.py` (py-analyze-common の `analyze_common.build` にこのアプリの名前を渡したもの) は `--skip-download` が無ければ ffmpeg、ffprobe、deno、uPlot をダウンロードし、uPlot を `build_assets/checksums.json` と照合する (yt-dlp は Python 依存)
-2. PyInstaller (`analyze-loudness.spec`): Python + 依存 + frontend + バイナリをまとめる
+2. PyInstaller (`analyze-loudness.spec`): Python + 依存 + frontend + バイナリーをまとめる
 3. Inno Setup (`installer.iss`): ライセンス表示付きの Windows インストーラー。`vendor/py-analyze-common/installer/auto_update.iss` を include し、`build.py` が `/DMyAppMutex=` を渡す。macOS は `build.py --installer` が create-dmg で DMG を作る
 4. `.github/workflows/release.yaml`: インストーラーと DMG の SHA-256 に署名した `latest.json` を Release に載せる ([自動更新](#自動更新))。そのジョブは Python パッケージをハッシュで固定した `requirements/*.txt` からだけ入れ、Inno Setup と create-dmg を SHA-256 を照合してから入れる (`AGENTS.md` の「Pinned release dependencies」)
 
@@ -407,7 +408,7 @@ python build.py --installer  # + Inno Setup インストーラー (Windows) / DM
 
 ffmpeg のビルドのライセンスは、Windows は GNU General Public License (GPL)、macOS は GNU Lesser General Public License (LGPL)。
 
-| バイナリ | 取得元 | ライセンス |
+| バイナリー | 取得元 | ライセンス |
 |--------|--------|---------|
 | deno.exe | GitHub Releases (latest) | MIT |
 | ffmpeg.exe | BtbN/FFmpeg-Builds (latest の、`build_assets/ffmpeg.json` の Windows の系列の gpl ビルド) | GPL-3.0+ |
@@ -432,7 +433,7 @@ Web Content Accessibility Guidelines (WCAG) 2.3.3 が対象とするアニメー
 ### チャートの `role="img"` の配置
 
 各チャートには統計値を含む説明文を `aria-label` として持つ `role="img"` ノードを置く。
-ヒストグラムは canvas 自体に付ける。タイムラインは uPlot が中に DOM を生成するのでコンテナ div に付け、
+ヒストグラムは canvas 自体に付ける。タイムラインは uPlot が中に DOM を生成するのでコンテナー div に付け、
 セグメントのチャートは canvas を持つ div に付ける。
 
 タイトルの `<h3 class="chart-title">` は必ずこのノードの**外側**に置く。
@@ -444,9 +445,9 @@ Accessible Rich Internet Applications (ARIA) は `role="img"` の子孫を prese
 
 ### ebur128 の stderr の解析 (音声そのものはデコードしない)
 
-ffmpeg の ebur128 フィルタは stderr にフレーム毎のラウドネス値を出力する。
-50 分の音声を Waveform Audio File Format (WAV) へデコードすると 4GB 超のメモリが必要になるため、
-stderr テキストのみを処理し、メモリ消費を数 MB に抑えている。
+ffmpeg の ebur128 フィルターは stderr にフレーム毎のラウドネス値を出力する。
+50 分の音声を Waveform Audio File Format (WAV) へデコードすると 4GB 超のメモリーが必要になるため、
+stderr テキストのみを処理し、メモリー消費を数 MB に抑えている。
 
 ### ローカル HTTP サーバー + pywebview
 
@@ -460,11 +461,11 @@ same-origin で frontend を配信する。
 `_speed_factor` を分析の実測時間から更新し、次回以降の推定精度を向上。
 初期値は 55.0 (実時間の約 55 倍速)。各分析完了後に、標本 `analyze_sec / elapsed` を重み 0.3 の指数移動平均で取り込み、5〜500 の外にある標本は無視する。
 
-### yt-dlp の Python API (バイナリは同梱しない)
+### yt-dlp の Python API (バイナリーは同梱しない)
 
-`yt_dlp.YoutubeDL` クラスを Python ライブラリとして直接呼び出し、`FFmpegExtractAudio` postprocessor で opus 抽出。`extract_info(download=True)` の戻り値にタイトルが含まれるため、並行実行が不要。
+`yt_dlp.YoutubeDL` クラスを Python ライブラリーとして直接呼び出し、`FFmpegExtractAudio` postprocessor で opus 抽出。`extract_info(download=True)` の戻り値にタイトルが含まれるため、並行実行が不要。
 
-バイナリ同梱 (`yt-dlp_macos` など) を避けることで、macOS 向けの codesign 再署名時に発生する Team ID 不一致問題 (onefile バイナリ内部の Python.framework が再署名できず hardened runtime で拒否される) を根本的に回避している。Windows / Linux でも同方式で統一。
+バイナリー同梱 (`yt-dlp_macos` など) を避けることで、macOS 向けの codesign 再署名時に発生する Team ID 不一致問題 (onefile バイナリー内部の Python.framework が再署名できず hardened runtime で拒否される) を根本的に回避している。Windows / Linux でも同方式で統一。
 
 ### 中盤の抽出
 

@@ -195,7 +195,7 @@ graph LR
     docs --> docs_arch["architecture.md"]
     docs --> docs_arch_ja["architecture.ja.md"]
     docs --> docs_shot["screenshot.png"]
-    root --> vend["vendor/py-analyze-common/<br>共有ライブラリ (git submodule)"]
+    root --> vend["vendor/py-analyze-common/<br>共有ライブラリー (git submodule)"]
     root --> r_build["build.py<br>ビルドスクリプト (アセットのダウンロード + PyInstaller + Inno Setup / DMG)"]
     root --> r_spec["analyze-loudness.spec<br>PyInstaller の spec"]
     root --> r_iss["installer.iss<br>Inno Setup のスクリプト"]
