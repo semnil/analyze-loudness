@@ -177,8 +177,13 @@ function _shownTrack(track, k) {
   return _titlesHidden() ? _hiddenTrackName(k + 1) : (k + 1) + ": " + (track.title || window.i18n.t("summary.untitled"));
 }
 
+// text.slice(0, end) without half of a character that is two UTF-16 code units, such as an emoji, at its end.
+function _cutText(text, end) {
+  return text.slice(0, end).replace(/[\uD800-\uDBFF]$/, "");
+}
+
 function safeName(title) {
-  return (title || "untitled").replace(/[\x00-\x1f\\/:*?"<>|]/g, "_").slice(0, 80);
+  return _cutText((title || "untitled").replace(/[\x00-\x1f\\/:*?"<>|]/g, "_"), 80);
 }
 
 let _isBusy = false;
@@ -1495,7 +1500,7 @@ function _compareImageText(doc) {
     const summary = track.summary || {};
     const name = track.title || tImg("summary.untitled");
     lines.push([
-      _titlesHidden() ? _hiddenTrackName(k + 1) : `${k + 1}: ${name.length > 40 ? name.slice(0, 39) + "\u2026" : name}`,
+      _titlesHidden() ? _hiddenTrackName(k + 1) : `${k + 1}: ${name.length > 40 ? _cutText(name, 39) + "\u2026" : name}`,
       `${tImg("table.integrated")} ${fmt(st.integrated, 1)} LUFS ` +
       `(${tImg("compare.full_value", { val: fmt(summary.integrated, 1) })}) · ` +
       `${tImg("table.true_peak_full")} ${fmt(summary.true_peak, 1, true)} · ${tImg("table.lra_full")} ${fmt(summary.lra, 1)}`,
@@ -1572,7 +1577,7 @@ function captureImage(data) {
   var displayTitle = text.title;
   var maxTitleW = W - PAD * 2;
   while (ctx.measureText(displayTitle).width > maxTitleW && displayTitle.length > 4) {
-    displayTitle = displayTitle.slice(0, -4) + "\u2026";
+    displayTitle = _cutText(displayTitle, -4) + "\u2026";
   }
   ctx.fillText(displayTitle, W / 2, y + 18);
   y += 32;
