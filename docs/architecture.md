@@ -56,7 +56,7 @@ graph LR
 | `frontend/index.html` | Single-page application (SPA) entry point, local vendor files |
 | `frontend/main.js` | Fetch orchestration, NDJSON progress parsing, Document Object Model (DOM) rendering, save/load/image capture, theme toggle, language toggle, cancel (AbortController), attaching tooltips with `_addTip`, the comparison queue (`compareQueue`) and comparison display (`renderCompare`) |
 | `frontend/theme.js` | `isDark()`, `getTheme()`: theme detection + chart color provider (includes the 6 comparison track colors `trackColors`) |
-| `frontend/i18n.js` | en / ja DICT, which py-analyze-common's `/common/i18n.js` turns into `window.i18n.t / setLang / onChange / applyStatic`. `/common/boot.js` then sets the theme and the language on `<html>` before the Cascading Style Sheets (CSS) paint, and `/common/ui.js` (icons, the theme toggle's drawing, the queue's rows, the result title row, tooltips, button widths, the drop overlay's text, the error line) loads before `frontend/main.js` |
+| `frontend/i18n.js` | en / ja DICT, which py-analyze-common's `/common/i18n.js` turns into `window.i18n.t / setLang / onChange / applyStatic`. `/common/boot.js` then sets the theme and the language on `<html>` before the Cascading Style Sheets (CSS) paint, and `/common/ui.js` (icons, the theme toggle's drawing, the titles button, the queue's rows, the result title row, tooltips, button widths, the drop overlay's text, the error line) loads before `frontend/main.js` |
 | `frontend/gate.js` | `computeGate()`: rebuilds the BS.1770 absolute / relative gates from `series.M` |
 | `frontend/charts/timeline.js` | uPlot time series (60-frame moving average, GATE lane, theme-aware). `renderCompareTimeline` for comparison (a line and GATE band per track, the track number at the right end of the line) |
 | `frontend/charts/histogram.js` | Canvas density histogram (theme-aware, the title is on the HyperText Markup Language (HTML) side). `renderHistogramCompare` for comparison (an outline per track, the track number at the mode bin) |
@@ -262,8 +262,8 @@ graph TD
 | `/load` | POST | Picks a JSON with a native dialog and visualizes the result again. Adds `stats` to a comparison JSON and does not put it in the single-result cache. A single result loaded with `{"queue": true}`, which the page sends while the queue holds tracks, is not put in the cache either: it joins the queue with its data, or the page refuses it at the limit |
 | `/browse` | POST | Picks a local audio file with a native dialog and returns its path |
 | `/upload` | POST | Places a dropped file (the body as is, the name in `X-Filename`) in a temporary directory and returns its path. Limit 500 MB; extensions per `AUDIO_EXTENSIONS` in `src/analyze_loudness/download.py` |
-| `/common/settings.js` | GET | Returns py-analyze-common's `settings.js` preceded by the theme and language saved in the settings file (`window.analyzeSettingsStored`). Reads the settings file on every load (`Cache-Control: no-store`) |
-| `/settings` | POST | Saves exactly one of `{"theme": ...}` or `{"lang": ...}` to the app's settings file and returns `{"theme", "lang"}` after saving. Anything else is 400; 500 when it cannot be written |
+| `/common/settings.js` | GET | Returns py-analyze-common's `settings.js` preceded by the theme, the language and the titles mode saved in the settings file (`window.analyzeSettingsStored`). Reads the settings file on every load (`Cache-Control: no-store`) |
+| `/settings` | POST | Saves exactly one of `{"theme": ...}`, `{"lang": ...}` or `{"titles": "show" \| "hide"}` to the app's settings file and returns `{"theme", "lang"}` after saving, with `titles` while it is `hide`. Anything else is 400; 500 when it cannot be written |
 | `/update/status` | POST | Returns the running version (`current`), whether the build can apply updates (`supported`) and the "Check at launch" setting (`launch_check`) |
 | `/update/settings` | POST | Saves `{"launch_check": bool}` to the app's settings file and returns the value after saving. Non-bool is 400; 500 when it cannot be written |
 | `/update/check` | POST | Checks `latest.json` of the latest Release; `{"available": true, "version"}` when there is a newer version, otherwise `{"available": false}`. Failure is 502 |
@@ -277,7 +277,7 @@ The GUI `/analyze` endpoint streams its response as `application/x-ndjson`:
 
 ```
 {"type":"progress","stage":"download","message":"Downloading audio..."}
-{"type":"progress","stage":"download","message":"Downloaded: Video Title"}
+{"type":"progress","stage":"download","message":"Downloaded","name":"Video Title"}
 {"type":"progress","stage":"analyze","message":"Running EBU R128 analysis...","estimate_sec":12,"duration_sec":600}
 {"type":"progress","stage":"stats","message":"Computing statistics..."}
 {"type":"result","data":{...}}
@@ -333,6 +333,14 @@ A fixed top-right pill button (a Scalable Vector Graphics (SVG) sun / crescent m
 The choice is saved to `theme` in the app's settings file (`settings.json`) through `/settings`, and `/common/settings.js` passes it to the page on the next launch
 (the reason the webview's localStorage does not survive to the next launch is the same as for the storage location of "Check at launch"). The window background color is also decided from the same value, and on macOS that color is shown until the page is drawn (`show_window_color_until_paint()`. It removes the white that WKWebView draws until its first paint). The language is also kept in `lang` of the same file.
 The theme toggle's drawing and the shared CSS variables are in py-analyze-common, which analyze-spectrum uses too.
+
+### Hidden titles
+
+The eye button at the start of the toolbar hides the titles, the URLs and the file paths of the sources. How it works is in py-analyze-common's `docs/architecture.md`, "Hidden titles". In this app:
+
+- `_shownTitle()` and `_shownTrack()` in `frontend/main.js` give the heading of a single result and the names of the compared tracks, for the page and for the saved image. The source is left out of the date line
+- `_exportStem()` names a saved single result by the time of the analysis. A comparison's file name holds no title in either mode
+- An error line and a saved JSON keep the source
 
 ### Auto-update
 
@@ -503,3 +511,4 @@ the console windows of the ffmpeg / ffprobe the app starts. yt-dlp runs as a Pyt
 | Default theme | "auto" | `frontend/main.js` | Follows OS prefers-color-scheme |
 | Theme setting key | "theme" | `vendor/py-analyze-common/src/analyze_common/ui_settings.py` | Key in settings.json (light/dark/auto) |
 | Language setting key | "lang" | `vendor/py-analyze-common/src/analyze_common/ui_settings.py` | Key in settings.json (en/ja) |
+| Titles setting key | "titles" | `vendor/py-analyze-common/src/analyze_common/ui_settings.py` | Key in settings.json (show/hide) |

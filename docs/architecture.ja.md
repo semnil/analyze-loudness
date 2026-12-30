@@ -56,7 +56,7 @@ graph LR
 | `frontend/index.html` | シングルページアプリケーション (SPA) の入口、ローカルの vendor ファイル |
 | `frontend/main.js` | fetch の流れ、NDJSON の進捗の解析、Document Object Model (DOM) の描画、保存・読み込み・画像の取り込み、テーマの切り替え、言語の切り替え、キャンセル (AbortController)、`_addTip` でのツールチップの取り付け、比較の待ち行列 (`compareQueue`) と比較表示 (`renderCompare`) |
 | `frontend/theme.js` | `isDark()`, `getTheme()`: テーマの判定 + チャートの色の提供 (比較トラックの 6 色 `trackColors` を含む) |
-| `frontend/i18n.js` | en / ja DICT。py-analyze-common の `/common/i18n.js` がこれを `window.i18n.t / setLang / onChange / applyStatic` にする。続く `/common/boot.js` が Cascading Style Sheets (CSS) の描画前にテーマと言語を `<html>` に付け、`/common/ui.js` (アイコン、テーマ切り替えボタンの描画、待ち行列の行、結果のタイトル行、ツールチップ、ボタン幅、ドロップ時のオーバーレイの文字、エラー行) は `frontend/main.js` の前に読む |
+| `frontend/i18n.js` | en / ja DICT。py-analyze-common の `/common/i18n.js` がこれを `window.i18n.t / setLang / onChange / applyStatic` にする。続く `/common/boot.js` が Cascading Style Sheets (CSS) の描画前にテーマと言語を `<html>` に付け、`/common/ui.js` (アイコン、テーマ切り替えボタンの描画、タイトルのボタン、待ち行列の行、結果のタイトル行、ツールチップ、ボタン幅、ドロップ時のオーバーレイの文字、エラー行) は `frontend/main.js` の前に読む |
 | `frontend/gate.js` | `computeGate()`: BS.1770 の絶対 / 相対ゲートを `series.M` から再構成 |
 | `frontend/charts/timeline.js` | uPlot の時系列 (60 フレーム移動平均、GATE レーン、テーマ対応)。比較用 `renderCompareTimeline` (トラックごとの線と GATE 帯、線の右端にトラック番号) |
 | `frontend/charts/histogram.js` | Canvas の密度ヒストグラム (テーマ対応、タイトルは HyperText Markup Language (HTML) 側)。比較用 `renderHistogramCompare` (トラックごとの輪郭線、最頻ビンにトラック番号) |
@@ -262,8 +262,8 @@ graph TD
 | `/load` | POST | ネイティブのダイアログで JSON を選び、結果をもう一度表示する。比較 JSON には `stats` を添え、単体結果のキャッシュには入れない。待ち行列にトラックがある間にページが送る `{"queue": true}` 付きで読んだ単体結果も、キャッシュには入れない: データごと待ち行列に加わるか、上限ではページが断る |
 | `/browse` | POST | ネイティブのダイアログでローカルの音声ファイルを選び、そのパスを返す |
 | `/upload` | POST | ドロップされたファイル (本文はそのまま、名前は `X-Filename`) を一時ディレクトリに置き、そのパスを返す。上限 500 MB。拡張子は `src/analyze_loudness/download.py` の `AUDIO_EXTENSIONS` に従う |
-| `/common/settings.js` | GET | py-analyze-common の `settings.js` の前に、設定ファイルに保存されたテーマと言語 (`window.analyzeSettingsStored`) を付けて返す。読み込みのたびに設定ファイルを読む (`Cache-Control: no-store`) |
-| `/settings` | POST | `{"theme": ...}` か `{"lang": ...}` のちょうど 1 つをアプリの設定ファイルに保存し、保存後の `{"theme", "lang"}` を返す。それ以外は 400。書き込めないときは 500 |
+| `/common/settings.js` | GET | py-analyze-common の `settings.js` の前に、設定ファイルに保存されたテーマ・言語・タイトルの表示 (`window.analyzeSettingsStored`) を付けて返す。読み込みのたびに設定ファイルを読む (`Cache-Control: no-store`) |
+| `/settings` | POST | `{"theme": ...}`・`{"lang": ...}`・`{"titles": "show" \| "hide"}` のちょうど 1 つをアプリの設定ファイルに保存し、保存後の `{"theme", "lang"}` を返す (`titles` は `hide` の間だけ付く)。それ以外は 400。書き込めないときは 500 |
 | `/update/status` | POST | 実行中の版 (`current`)、このビルドが更新を適用できるか (`supported`)、「起動時に確認」の設定 (`launch_check`) を返す |
 | `/update/settings` | POST | `{"launch_check": bool}` をアプリの設定ファイルに保存し、保存後の値を返す。bool 以外は 400。書き込めないときは 500 |
 | `/update/check` | POST | 最新の Release の `latest.json` を確認する。新しい版があれば `{"available": true, "version"}`、無ければ `{"available": false}`。失敗は 502 |
@@ -277,7 +277,7 @@ GUI の `/analyze` エンドポイントは `application/x-ndjson` でストリ�
 
 ```
 {"type":"progress","stage":"download","message":"Downloading audio..."}
-{"type":"progress","stage":"download","message":"Downloaded: Video Title"}
+{"type":"progress","stage":"download","message":"Downloaded","name":"Video Title"}
 {"type":"progress","stage":"analyze","message":"Running EBU R128 analysis...","estimate_sec":12,"duration_sec":600}
 {"type":"progress","stage":"stats","message":"Computing statistics..."}
 {"type":"result","data":{...}}
@@ -333,6 +333,14 @@ CSS 変数 (`--bg`, `--text`, `--accent` 等。共通分は `vendor/py-analyze-c
 選択はアプリの設定ファイル (`settings.json`) の `theme` に `/settings` で保存し、`/common/settings.js` が次の起動のページへ渡す
 (webview の localStorage が次の起動に残らない理由は「起動時に確認」の保存先と同じ)。ウィンドウの背景色も同じ値から決め、macOS ではページが描かれるまでその色を見せる (`show_window_color_until_paint()`。WKWebView が最初の描画まで描く白を消す)。言語も同じファイルの `lang` に置く。
 テーマの切り替えボタンの描画と共通の CSS 変数は、analyze-spectrum も使う py-analyze-common にある。
+
+### タイトルを伏せる
+
+ツールバーの先頭にある目のボタンは、音源のタイトル・URL・ファイルのパスを伏せる。仕組みは py-analyze-common の `docs/architecture.ja.md` の「Hidden titles」にある。このアプリでは:
+
+- `frontend/main.js` の `_shownTitle()` と `_shownTrack()` が、単体の結果の見出しと、比較のトラックの名前を返す。画面と保存する画像の両方で使う。日時の行には音源を出さない
+- `_exportStem()` は、単体の結果を保存するファイルの名前を分析の日時にする。比較のファイルの名前には、どちらの状態でもタイトルが入らない
+- エラーの行と保存した JSON は、音源を伏せない
 
 ### 自動更新
 
@@ -504,3 +512,4 @@ PyInstaller frozen mode では `subprocess.STARTUPINFO` + `STARTF_USESHOWWINDOW`
 | テーマの既定値 | "auto" | `frontend/main.js` | OS の prefers-color-scheme に追従 |
 | テーマの設定キー | "theme" | `vendor/py-analyze-common/src/analyze_common/ui_settings.py` | settings.json のキー (light/dark/auto) |
 | 言語の設定キー | "lang" | `vendor/py-analyze-common/src/analyze_common/ui_settings.py` | settings.json のキー (en/ja) |
+| タイトルの表示の設定キー | "titles" | `vendor/py-analyze-common/src/analyze_common/ui_settings.py` | settings.json のキー (show/hide) |

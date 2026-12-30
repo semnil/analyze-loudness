@@ -1369,3 +1369,170 @@ def test_silent_results_show_placeholders_instead_of_values():
         assert page.locator("#results td span[title]").count() == 1
         sizes = page.evaluate("""() => chartCanvasRefs.filter(ref => ref.canvas && ref.canvas.width).length""")
         assert sizes >= 1
+
+
+_NAMES_ON_THE_PAGE_JS = """(names) => {
+  const shown = [document.body.innerText].concat(Array.from(document.querySelectorAll("body *")).flatMap(
+    (el) => ["title", "aria-label", "href"].map((name) => el.getAttribute(name) || ""))).join("\\n");
+  return names.filter((name) => shown.includes(name));
+}"""
+_KEEP_DRAWN_TEXT_JS = """() => {
+  window.drawn = [];
+  const fillText = CanvasRenderingContext2D.prototype.fillText;
+  CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
+    window.drawn.push(String(text));
+    return fillText.call(this, text, ...rest);
+  };
+}"""
+_DRAWN_NAMES_JS = """(names) => {
+  const drawn = window.drawn.join("\\n");
+  window.drawn = [];
+  return names.filter((name) => drawn.includes(name));
+}"""
+_FIELD_COVER_JS = "getComputedStyle(document.getElementById('url-input')).webkitTextSecurity"
+_H1_UNDER_THE_TOOLBAR_JS = """() => {
+  const range = document.createRange();
+  range.selectNodeContents(document.querySelector("h1"));
+  const bar = document.querySelector(".toolbar").getBoundingClientRect();
+  return Array.from(range.getClientRects()).some(
+    (text) => text.right > bar.left && text.left < bar.right && text.bottom > bar.top && text.top < bar.bottom);
+}"""
+
+
+@pytest.mark.skipif(not _HAS_PLAYWRIGHT, reason="playwright not installed")
+@pytest.mark.parametrize("result", ["single", "compare"])
+def test_hidden_titles_leave_no_source_on_the_page_or_in_the_image(result):
+    """With the titles hidden, neither the page nor the saved image names a source; the result keeps its names, and
+    showing the titles again brings them back."""
+    if result == "single":
+        names, shown = ["Secret song", "https://example.com/secret"], ["Secret song", "https://example.com/secret"]
+        data = {**_SINGLE_RESULT, "title": names[0], "meta": {**_SINGLE_RESULT["meta"], "source_url": names[1]}}
+        show = "(data) => render(data)"
+    else:
+        names = shown = ["Secret song", "Secret talk"]
+        data = _comparison(titles=names)[1]
+        show = "({data, stats}) => renderCompare(data, stats)"
+    with _app_page() as page:
+        page.evaluate(_KEEP_DRAWN_TEXT_JS)
+        page.evaluate(show, data)
+        before = page.evaluate("JSON.stringify(lastRenderedData)")
+        page.evaluate("captureImage(lastRenderedData)")
+        assert page.evaluate(_NAMES_ON_THE_PAGE_JS, names) == shown
+        assert page.evaluate(_DRAWN_NAMES_JS, names) == [name for name in names if "://" not in name]
+        page.click("#titles-toggle")
+        page.evaluate("captureImage(lastRenderedData)")
+        assert page.evaluate(_NAMES_ON_THE_PAGE_JS, names) == []
+        assert page.evaluate(_DRAWN_NAMES_JS, names) == []
+        if result == "single":
+            expect(page.locator("#results .result-title")).to_have_text("Analysis Result")
+        else:
+            expect(page.locator("#results .track-head")).to_have_text(["Track 1", "Track 2"])
+        assert page.evaluate("JSON.stringify(lastRenderedData)") == before
+        page.click("#titles-toggle")
+        assert page.evaluate(_NAMES_ON_THE_PAGE_JS, names) == shown
+
+
+@pytest.mark.skipif(not _HAS_PLAYWRIGHT, reason="playwright not installed")
+@pytest.mark.parametrize("analyzed_at, stem", [("2026-12-30T05:12:03+00:00", "20261230-141203"), (None, "result")])
+def test_hidden_titles_name_the_saved_files_by_the_time_of_the_analysis(analyzed_at, stem):
+    sent = {}
+
+    def save(route):
+        body = json.loads(route.request.post_data)
+        sent[route.request.url.rsplit("/", 1)[1]] = body
+        route.fulfill(json={"saved": True, "path": "/saved/Secret song.json"})
+
+    data = {**_SINGLE_RESULT, "title": "Secret song", "meta": {**_SINGLE_RESULT["meta"], "analyzed_at": analyzed_at}}
+    with _app_page(timezone_id="Asia/Tokyo") as page:
+        page.route("**/save", save)
+        page.route("**/save-image", save)
+        page.click("#titles-toggle")
+        page.evaluate("(data) => render(data)", data)
+        page.evaluate("async () => { await saveResult(lastRenderedData); await saveImage(lastRenderedData); }")
+        assert sent["save"]["filename"] == f"loudness_{stem}.json"
+        assert sent["save-image"]["filename"] == f"loudness_{stem}.png"
+        assert sent["save"]["data"] == data
+        assert page.evaluate("document.getElementById('status').innerText") == "Saved"
+        page.click("#titles-toggle")
+        assert page.evaluate("document.getElementById('status').innerText") == "Saved: /saved/Secret song.json"
+
+
+@pytest.mark.skipif(not _HAS_PLAYWRIGHT, reason="playwright not installed")
+def test_hidden_titles_leave_the_name_out_of_the_running_status_and_the_queue():
+    with _app_page() as page:
+        page.evaluate("""() => {
+            _queueTrack({kind: "url", label: "https://example.com/secret"});
+            const stream = new ReadableStream({start(controller) { window.stream = controller; }});
+            window.reading = readNdjsonStream(new Response(stream), null, "Track 1/2: ");
+        }""")
+        page.evaluate("(text) => stream.enqueue(new TextEncoder().encode(text))",
+                      _ndjson({"type": "progress", "message": "Downloaded", "name": "Secret song"}))
+        expect(page.locator("#status")).to_have_text("Track 1/2: Downloaded: Secret song")
+        page.click("#titles-toggle")
+        assert page.evaluate("document.getElementById('status').innerText") == "Track 1/2: Downloaded"
+        expect(page.locator(".track-label")).to_have_text("Track 1")
+        assert page.evaluate(_NAMES_ON_THE_PAGE_JS, ["Secret song", "example.com"]) == []
+        page.evaluate("(text) => { stream.enqueue(new TextEncoder().encode(text)); stream.close(); return reading.then(() => 0); }",
+                      _ndjson({"type": "result", "data": _SINGLE_RESULT}))
+
+
+@pytest.mark.skipif(not _HAS_PLAYWRIGHT, reason="playwright not installed")
+@pytest.mark.parametrize("how", ["browse", "load", "drop"])
+def test_hidden_titles_cover_the_url_field_until_it_is_clicked_or_typed_in(how):
+    """A source the page puts in the field stays covered although the page focuses the field."""
+    path = "/music/secret.wav"
+    with _app_page() as page:
+        page.route("**/browse", lambda route: route.fulfill(json={"selected": True, "path": path}))
+        page.route("**/upload", lambda route: route.fulfill(json={"uploaded": True, "path": path}))
+        page.route("**/load", lambda route: route.fulfill(json={"loaded": True, "data": {
+            **_SINGLE_RESULT, "meta": {**_SINGLE_RESULT["meta"], "source_url": path}}}))
+        page.click("#titles-toggle")
+        field = page.locator("#url-input")
+        field.click()
+        page.keyboard.type("x")
+        assert page.evaluate(_FIELD_COVER_JS) == "none"
+        page.keyboard.press("Backspace")
+        if how == "drop":
+            page.evaluate(_DROP_JS, [[["secret.wav", 0]]])
+        else:
+            page.click(f"#{how}-btn")
+        expect(field).to_have_value(path)
+        assert page.evaluate(_FIELD_COVER_JS) == "disc"
+        field.press("x")
+        assert page.evaluate(_FIELD_COVER_JS) == "none"
+        field.blur()
+        assert page.evaluate(_FIELD_COVER_JS) == "disc"
+        field.click()
+        assert page.evaluate(_FIELD_COVER_JS) == "none"
+        field.blur()
+        assert page.evaluate(_FIELD_COVER_JS) == "disc"
+        page.click("#titles-toggle")
+        assert page.evaluate(_FIELD_COVER_JS) == "none"
+
+
+@pytest.mark.skipif(not _HAS_PLAYWRIGHT, reason="playwright not installed")
+def test_the_titles_mode_carries_over_to_a_new_page():
+    import sys
+    with _app_page() as page:
+        button = page.locator("#titles-toggle")
+        expect(button).to_have_attribute("aria-label", "Titles: shown. Click to hide.")
+        with page.expect_response("**/settings"):
+            button.click()
+        stored = sys.modules["analyze_loudness.gui"]._settings.path
+        assert json.loads(stored.read_text(encoding="utf-8")) == {"titles": "hide"}
+        page.reload()
+        assert page.evaluate("document.documentElement.getAttribute('data-titles')") == "hide"
+        expect(button).to_have_attribute("aria-label", "Titles: hidden. Click to show.")
+        page.click("#lang-toggle")
+        expect(button).to_have_attribute("aria-label", "タイトル: 非表示。クリックで表示。")
+
+
+@pytest.mark.skipif(not _HAS_PLAYWRIGHT, reason="playwright not installed")
+def test_the_h1_stays_clear_of_the_toolbar():
+    with _app_page() as page:
+        under = []
+        for width in range(360, 1241, 20):
+            page.set_viewport_size({"width": width, "height": 700})
+            if page.evaluate(_H1_UNDER_THE_TOOLBAR_JS):
+                under.append(width)
+        assert under == []

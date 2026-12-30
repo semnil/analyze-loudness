@@ -74,6 +74,9 @@ def test_analysis_emits_result_then_reuses_disk_cache(analysis_app, monkeypatch)
     events = analyze(analysis_app, source, 1)
     progress = [event for event in events if event["type"] == "progress"]
     assert [event["stage"] for event in progress] == ["download", "download", "analyze", "stats"]
+    # The page hides the name with the titles, so no message holds it.
+    assert [(event["message"], event.get("name")) for event in progress[:2]] == [
+        ("Downloading audio...", None), ("Downloaded", "Clip")]
     assert progress[2]["duration_sec"] == 60
     assert progress[2]["estimate_sec"] == 1
     assert {"type": "warning", "message": "partial audio"} in events
