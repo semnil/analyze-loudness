@@ -200,15 +200,25 @@ graph TD
     J --> K["Save JSON / Save Image / Load JSON"]
 ```
 
+### ローカルファイル
+
+GUI の入力欄と CLI は、URL かローカルファイルのパスを受け取る。
+
+- **URL かパスか**: GUI では、`://` を含むか `javascript:` で始まる入力は URL で、http(s) でなければならない。それ以外はローカルのパスとして扱う。サーバーでは `src/analyze_loudness/gui.py` の `/analyze` がこの規則を当て、ページでは `frontend/main.js` の `_sourceKind()` がそのミラーである。
+- **断るパス**: `\\` か `//` で始まる UNC パスとデバイスパス、`.` / `..` を適用すると `\??\` で始まる NT 名前空間のパス (`\??\UNC\host\share\...`、`\.\??\...`) は、パスを解決する前、ファイルがあるかを調べる前に断る (GUI か CLI が分析する音源は `src/analyze_loudness/download.py` の `is_network_path()`、ページは `_sourceKind()` の `"network"`)。保存した JSON は `meta.source_url` にこの形のパスを持つことがあり、Load JSON はその値を入力欄に戻す。Windows では、ホストを名指すパス (`\\host\share\...`、`\\?\UNC\host\share\...`) を解決するか開くと、そのホストへ接続する。ローカルのドライブを名指すデバイスパス (`\\?\C:\...`、`\\.\C:\...`) も断る。
+- **結果の中**: パスは絶対パスにし (`local_path()`)、そのまま `meta.source_url` に入れる。タイトルは拡張子を除いたファイル名。
+- **キャッシュ**: ローカルファイルのキャッシュのキーは更新日時を含むので、書き換えたファイルは分析し直す。`/load` が読んだ結果のうち、音源がローカルのものはキャッシュに入れない。
+- **ドロップしたファイル**: `/upload` は、終了時に消す一時ディレクトリへファイルを置く。そのため、その結果の `meta.source_url` は一時ディレクトリの中のパスになる。
+
 ### 比較モード
 
 2〜6 本の結果を先頭から重ね、一番短いトラックの長さで全トラックを切り詰めて比べる。
 
-- **入力**: 送信ボタンを押すと、入力欄の音源を待ち行列へ移す (待ち行列にある音源は入力欄に残る)。1 行なら単体の分析で (JSON の行は分析せずに表示する)、行が結果を持つ。2 行以上なら比較で、待ち行列と入力欄を合わせて 2 本以上あるときボタンは Compare になる。
+- **入力**: 送信ボタンを押すと、入力欄の音源を待ち行列へ移す (`frontend/main.js` の `_queueUrlInput()` が `compareQueue` へ入れる)。待ち行列にある音源は入力欄に残り、`+ Add Track` はそれを `err.duplicate_track` で断る。1 行なら単体の分析で (JSON の行は分析せずに表示する)、行が結果を持つ。2 行以上なら比較で、待ち行列と入力欄を合わせて 2 本以上あるときボタンは Compare になる (`_effectiveTrackCount()`。ラベルは、入力欄の `input` イベントと Browse の後にも書き直す)。
   待ち行列には `+ Add Track` で URL とローカルファイルのパス、ドロップしたファイル (待ち行列が空のときに 1 ファイルだけドロップすると、入力欄に入る)、待ち行列が空でないときの Load JSON で保存済みの単体 JSON も入る (その要求は `{"queue": true}` を送り、サーバーはその結果を URL のキャッシュに入れない。結果は行が持つ)。
   待ち行列と、入力欄にある待ち行列にない音源を合わせて `MAX_TRACKS` まで数える。それを超えるトラックは上限のエラーで断り、ドロップはそのファイルで止まる。
   比較では、結果を持たない行を `/analyze` で順に分析し、全トラックを `/compare` へ送る。
-  `+ Add Track`、行の削除、Load JSON、待ち行列に加わるドロップしたファイルは、待ち行列にトラックが残るときに表示中の結果を消す。Clear All も結果を消す。行を動かすと、表示中の比較の順番も入れ替わる。
+  `+ Add Track`、行の削除、Load JSON、待ち行列に加わるドロップしたファイルは、待ち行列にトラックが残るときに表示中の結果を消す (`_maybeInvalidateResults()`)。Clear All は結果とステータスの行を消す。行を動かすと、表示中の比較の順番も入れ替わる (`_moveTrack()`)。
   単体の結果を表示しているときに入力欄がその `source_url` と同じなら、`+ Add Track` は表示中の結果そのものを
   行に持たせる (`/load` のキャッシュは URL ごとに最後に読んだ結果だけを持つため、URL で引き直すと別の結果に入れ替わりうる)。
   CLI は位置引数を 2〜6 個受け取り、`.json` で終わるローカルパスを保存済みの単体 JSON として読む。
@@ -217,7 +227,7 @@ graph TD
   各トラックで数え、その最小値で全トラックの `series` を切る。全トラックのフレーム数が揃うので、
   タイムラインは 1 本の時間軸を共有する。
 - **統計は Python の 1 か所で計算する**。切り詰めた範囲の Integrated・Short-term (S) / Momentary (M) の中央値と 10 / 90 パーセンタイル (P10 / P90)・無音率は
-  `src/analyze_loudness/compare.py` の `truncated_stats()` が保存済みの系列から算出し、`/compare` と `/load` の応答に `stats` として添える。
+  `src/analyze_loudness/compare.py` の `truncated_stats()` が保存済みの系列から算出し、`/compare` と `/load` の応答に `stats` として添える。ページはこの値を表示する。
   比較 JSON には保存しない。True Peak とラウドネスレンジ (LRA) は系列から算出できない (True Peak) か ffmpeg と同じ値になる保証がない
   (LRA) ため、各トラックの全長の値を「(full)」と明示して表示する。
 - **切り詰めた範囲の Integrated は相対ゲートを切り詰めた範囲で計算し直す**。全長の `summary.gate_threshold`
@@ -326,13 +336,23 @@ GUI の `/analyze` エンドポイントは `application/x-ndjson` でストリ�
 
 ### テーマ
 
-CSS 変数 (`--bg`, `--text`, `--accent` 等。共通分は `vendor/py-analyze-common/src/analyze_common/web/common.css`) + `[data-theme="dark"]` でテーマを切り替え。
-`frontend/theme.js` の `getTheme()` がチャート描画時のカラーパレットを返す。
-画面の右上に固定したピル型のボタン (太陽 / 三日月 / 半分を塗った円の Scalable Vector Graphics (SVG)) で light、dark、auto をサイクル。
+CSS 変数 (`--bg`, `--text`, `--accent` 等) + `[data-theme="dark"]` でテーマを切り替え。既定は `auto`。
+このアプリと analyze-spectrum で同じ CSS 変数と規則は、py-analyze-common の `common.css` (`vendor/py-analyze-common/src/analyze_common/web/common.css`) にある。サーバーはそれを `/common/common.css` で配信し、PyInstaller の spec は `analyze_common/web` に同梱する。`frontend/index.html` はそれを `frontend/style.css` より先に読み込む。`frontend/style.css` は、残りの変数 (アクセントカラーなど) とこのアプリの規則を持つ。変数の名前は両アプリで同じ (`--text`、`--bg-card`、`--text-secondary`、`--text-muted` 等)。
+`frontend/style.css` の狭い画面向けの `@media` は、`h1` をツールバーの下に置き (幅 1080px 以下)、小さくする (幅 480px 以下)。
+`frontend/theme.js` の `getTheme()` がチャート描画時のカラーパレットを返す。チャートの色はここだけにある。テーマを切り替えると、チャートを描き直す。
+画面の右上に固定したピル型のボタン (太陽 / 三日月 / 半分を塗った円の Scalable Vector Graphics (SVG)。analyze-spectrum も使う py-analyze-common の `analyze_common/web/ui.js` の `_createThemeIcon()` が作る) で light、dark、auto をサイクル。
 `auto` は OS の `prefers-color-scheme` に追従し、`matchMedia` の `change` イベントでリアルタイム反映。
-選択はアプリの設定ファイル (`settings.json`) の `theme` に `/settings` で保存し、`/common/settings.js` が次の起動のページへ渡す
-(webview の localStorage が次の起動に残らない理由は「起動時に確認」の保存先と同じ)。ウィンドウの背景色も同じ値から決め、macOS ではページが描かれるまでその色を見せる (`show_window_color_until_paint()`。WKWebView が最初の描画まで描く白を消す)。言語も同じファイルの `lang` に置く。
-テーマの切り替えボタンの描画と共通の CSS 変数は、analyze-spectrum も使う py-analyze-common にある。
+選択はアプリの設定ファイル (`settings.json`) の `theme` に `/settings` で保存し、`/common/settings.js` が次の起動のページへ `window.analyzeSettings.theme` として渡す
+(webview の localStorage が次の起動に残らない理由は「起動時に確認」の保存先と同じ)。`main()` はウィンドウの背景色も同じ値から決め (`UiSettings.background_color()`)、macOS ではページが描かれるまでその色を見せる (`create_window()` の直後に呼ぶ `show_window_color_until_paint()`。WKWebView が最初の描画まで描く白を消す。その仕組みは `vendor/py-analyze-common/AGENTS.md` の「Theme and language settings」にある)。
+保存に失敗したときは、選んだテーマのまま、ステータス欄にエラーを出す。
+
+### i18n (言語)
+
+`frontend/i18n.js` は en / ja の辞書を持つ。先に読み込む py-analyze-common の `analyze_common/web/i18n.js` (`/common/i18n.js`) が、それを `window.i18n` にする。
+
+- 表とチャートの表示項目 (`table.*`、`chart.*`、`gate.*`、`summary.frames`、`summary.min` 等) は、analyze-spectrum と同じく英語だけにする。ja の辞書も、これらのキーには英語の値を持つ。ボタン・ステータス・エラーメッセージなど、ほかの画面の文字列には日本語訳がある。
+- 選んだ言語は、テーマと同じ設定ファイルの `lang` に `/settings` で保存し、次の起動のページへ `window.analyzeSettings.lang` として渡す。何も保存されていないときは `navigator.language` に従う (`ja*` は ja、それ以外は en)。
+- 静的な要素の文字列は、DOMContentLoaded と言語の切り替えのたびに `data-i18n*` 属性から入る。`frontend/main.js` が状態に応じて文字列を書く要素 (テーマのボタンの `aria-label`、送信ボタンの文字列と `aria-label`) は、そのたびに固定の文字列へ戻ってしまうので、この属性を持たない。`frontend/main.js` が、読み込み時と `window.i18n.onChange` で書く。
 
 ### タイトルを伏せる
 
@@ -358,13 +378,18 @@ Integrated は BS.1770 の絶対ゲート (-70 LUFS、loudness units relative to
 - **ffmpeg のウォームアップ 3 フレームを除外する**。100 ms ごとに出力されるが Momentary 窓は 400 ms
   のため、t = 0.1 / 0.2 / 0.3 は窓が埋まらず無音フロア -120.7 になる。ゲート対象ブロックではないので
   `_firstGatedIndex()` が `series.t` から先頭を判定し、統計の分母からも外す。
+  先頭は `t[0]` から数えるので、`-ss` で切り出した部分でも成り立つ。
   実測で 36 秒クリップの無音 0.91% はすべてこのフレームだった (除外すると 0.00%)。
+  Short-term の窓のウォームアップはこれより長い ([無音のしきい値](#無音のしきい値))。
 - **相対ゲートは `summary.gate_threshold` (schema 2) を使い、無ければ `series.M` から再計算する**
   (`frontend/gate.js` の `computeGate(M, t, threshold)`)。schema 1 の保存済み JSON はフォールバック経路に乗る。
   再計算した Integrated は保存済み JSON 13 本すべてで保存値と 0.05 LU 以内で一致する。
   最長ファイル (116,299 ブロック) で `computeGate` は 1.03 ms から 0.25 ms になった。
   ffmpeg の値は小数 1 桁に丸められているため 2 経路の結果は完全一致せず、しきい値ちょうどに乗った
   ブロックの判定だけが変わる (実測最大 303 / 95,957 ブロック = 算入率で 0.3 ポイント)。
+  13 本中 12 本で、ffmpeg の丸めたしきい値から求めた Integrated は、`series.M` から再計算したしきい値で求めたものと同じか、それより ffmpeg の値に近い。
+- **`series.M` と `series.t` の長さが違うときは帯を出さない**。ブロックを時間軸に対応づけられないため。
+- **色**は、canvas 用が `frontend/theme.js` の `gateTrack` / `gateOut` / `gateSilent`、凡例のチップ用が `frontend/style.css` の CSS 変数 `--gate-track` / `--gate-out` / `--gate-silent`。
 - **プロット領域は不変**。x 軸の `gap` / `size` とチャート高さを同じ 11 px ずつ広げて帯の場所を作るため、
   帯の有無でプロットの外接矩形は 2160x540 device px のまま変わらない (実測)。
 - **1 画素列に算入・除外が混在する場合は除外として描く**。
@@ -373,6 +398,11 @@ Integrated は BS.1770 の絶対ゲート (-70 LUFS、loudness units relative to
   帯は実際の除外区間に収束する。
 - 数値サマリー (算入率 / 除外率 / しきい値) はチャート直下の `.gate-caption` に置き、
   合成した PNG には summary テキストの 1 行として焼き込む。
+
+### チャートのタイトル
+
+各チャート (タイムライン、2 つのヒストグラム、セグメント) のタイトルは、analyze-spectrum と同じく、チャートの上に置く HTML の `<h3 class="chart-title">` である。canvas の中にも描くと (`ctx.fillText`、uPlot の `title:` オプション)、画面でも保存する画像でも二重になる。`captureImage()` が、`chartCanvasRefs` の各項目 (`{canvas, label}`) の `label` を、合成した PNG のチャートの上に書くためである。
+タイトルには `_addTip()` でツールチップ (`tip.chart_timeline`、`tip.chart_histogram`、`tip.chart_segments`) が付く。チャートの `role="img"` ノードに対するタイトルの位置は [チャートの `role="img"` の配置](#チャートの-roleimg-の配置) にある。
 
 ### チャートの幅
 
@@ -383,6 +413,8 @@ Integrated は BS.1770 の絶対ゲート (-70 LUFS、loudness units relative to
 ### フロントエンドの UI テスト
 
 `tests/frontend/test_ui.html` + `tests/frontend/test_ui.js` は `tests/test_frontend.py` (Playwright + ヘッドレス Chromium) を通して走る。確かめるのは `fmt`、`_setBusy`、`_addTip`、テーマと言語の切り替え、/analyze + /load の fetch のモックの経路、辞書のキーの網羅など。ハーネスは、更新の確認の JSON の応答が通常のときと遅れるときの両方で走る。インストールを受け入れるケースは、インストールのリクエストを待ってからその中身を調べる。`test_frontend.py` は、パーセントエンコードした非 ASCII のアップロードのファイル名も、アプリケーションのページを通して確かめる。静的なサーバーとアプリケーションのページのサーバーは、リクエストの待ち列の大きさを共有する。`test_static_server.py` は最初に HTML を配信し、その後、数を限った接続の集中の中でスクリプトの応答の本文を確かめ、その集中が接続し終わるまで最初の accept を保留する。`tests/frontend/test_ui.html` は、言語を決めるためと保存を確かめるために、`window.analyzeSettings` のスタブ (言語 en、テーマ light。保存は送らずに記録する) を `frontend/i18n.js` の前に置く。`tests/conftest.py` の `_isolated_settings` は、各テストのアプリの設定ファイルを一時フォルダーに向ける。
+
+ブラウザーのテストを飛ばすのは、Playwright の Python パッケージを import できないときだけである (`tests/test_frontend.py` の `_HAS_PLAYWRIGHT`)。`dev` extra はパッケージだけを入れ、ブラウザーは入れない。`python -m playwright install --with-deps chromium` を走らせるまで、テストの中の `BrowserType.launch` は失敗する。`.github/workflows/ci.yaml` は、このコマンドを専用のステップで走らせる。
 
 ### JavaScript のカバレッジ
 
@@ -425,6 +457,25 @@ ffmpeg のビルドのライセンスは、Windows は GNU General Public Licens
 | ffmpeg / ffprobe (macOS) | semnil/ffmpeg-macos-build (arm64、libopus と dav1d 入り。`build_assets/ffmpeg.json` の URL と SHA-256 で固定) | LGPL-2.1+ (libopus は BSD-3-Clause、dav1d は BSD-2-Clause) |
 | ffmpeg-NOTICES.txt (macOS) | `build_assets/ffmpeg.json` が指すときの、同じ semnil/ffmpeg-macos-build のリリースの `NOTICES.txt` (そこの URL と SHA-256 で固定)。ffmpeg / ffprobe に組み込んだ libopus と dav1d のソースファイルの著作権表示。spec が `THIRD_PARTY_LICENSES.txt` と同じ階層に同梱する | BSD-3-Clause (libopus)、BSD-2-Clause (dav1d) |
 
+### 依存
+
+#### CLI の依存
+
+- `yt-dlp` — `pyproject.toml` の依存。Python API で使う
+- `ffmpeg` / `ffprobe` — `static-ffmpeg` パッケージ。ffmpeg が PATH に無いときだけ import する ([条件付きの static-ffmpeg](#条件付きの-static-ffmpeg-cli-のみ))
+- `numpy` — 統計 (CLI と GUI)。`matplotlib` — 図 (CLI のみ)
+- `pytest`、`pytest-cov`、`playwright`、`pyinstaller`、`uv` — 開発用の依存 (`dev` extra)
+
+#### GUI の依存
+
+- `pywebview` — 任意の依存 (`gui` extra)
+- `numpy` — 統計
+- `yt-dlp` — Python ライブラリーとして同梱する (PyInstaller が自動で含める)
+- `yt-dlp-ejs` — yt-dlp が deno で走らせる、YouTube の challenge を解くスクリプト。yt-dlp の `pin` extra の版に固定する。yt-dlp 自身の PyInstaller hook (`yt_dlp/__pyinstaller/hook-yt_dlp.py`) がその `.js` ファイルを同梱する。無いと yt-dlp は `n challenge solving failed: Some formats may be missing` と警告する。`tests/test_yt_dlp_ejs.py` は、版かスクリプトが、入っている yt-dlp の受け付けるものでないときに失敗する。Dependabot は yt-dlp と yt-dlp-ejs を 1 つの PR で動かす (`.github/dependabot.yml` の `yt-dlp` のグループ)
+- ffmpeg、ffprobe、deno — `build_assets/bin/` に置いて同梱する ([同梱するアセット](#同梱するアセット-build_assetsbin))。yt-dlp は、YouTube の JavaScript の抽出に deno ランタイムを要する
+- `certifi` — 自動更新の HTTPS 接続が使う CA 証明書 (`gui` extra)。certifi が無くても PyInstaller は警告だけでバンドルを作るので、`build.py` が走らせる py-analyze-common の `analyze_common/build.py` の `check_prerequisites()` が、無いときにビルドを止める
+- `py-analyze-common` — git submodule (`vendor/py-analyze-common`)。OS の判定、subprocess の引数、ダークモードの判定、ffmpeg / ffprobe のラッパー、yt-dlp のダウンロード、JSON の無害化、自動更新を持つ。`pyproject.toml` には載せず、`sys.path` に足して使う
+
 ## アクセシビリティ
 
 ### `prefers-reduced-motion`
@@ -445,9 +496,9 @@ Web Content Accessibility Guidelines (WCAG) 2.3.3 が対象とするアニメー
 セグメントのチャートは canvas を持つ div に付ける。
 
 タイトルの `<h3 class="chart-title">` は必ずこのノードの**外側**に置く。
-Accessible Rich Internet Applications (ARIA) は `role="img"` の子孫を presentational として扱うため、内側に入れると
-タイトルと `_showTip()` が張る `aria-describedby` (ツールチップ本文) が
-支援技術に渡らないエンジンが生じる。
+Accessible Rich Internet Applications (ARIA) は `role="img"` の子孫を presentational と定めている。そのような子孫を外すエンジンでは、
+タイトルと `_showTip()` が張る `aria-describedby` (ツールチップ本文) が、
+ノードの内側からは支援技術に渡らない。
 
 ## 設計判断
 
@@ -456,6 +507,26 @@ Accessible Rich Internet Applications (ARIA) は `role="img"` の子孫を prese
 ffmpeg の ebur128 フィルターは stderr にフレーム毎のラウドネス値を出力する。
 50 分の音声を Waveform Audio File Format (WAV) へデコードすると 4GB 超のメモリーが必要になるため、
 stderr テキストのみを処理し、メモリー消費を数 MB に抑えている。
+
+`src/analyze_loudness/analysis.py` の `run_ebur128()` が、`ffmpeg -af ebur128=peak=true -f null -` の stderr を解析する。
+
+- **フレーム**: 正規表現 `t:\s*([\d.]+)\s+TARGET.*?M:\s*(<number>)\s+S:\s*(<number>)`。`<number>` は `-?(?:inf|nan|[\d.]+)`。
+- **Summary**: Integrated・相対ゲート・LRA・True Peak は `output.rfind("Summary")` から後ろで読む。Summary には `Threshold:` の行が 2 つあり、1 つは Integrated、もう 1 つは LRA のもの。相対ゲートの正規表現は `I:` の行を起点にして前者を取る。後者は Integrated のゲートではない。
+- **デコード**: どの OS でも stderr を UTF-8 としてデコードし、デコードできないバイトは置き換える。ffmpeg はパスを UTF-8 で、メタデータの値をファイルのバイト列のまま書く。Windows の Python の既定のデコード (システムのコードページ) はそこで失敗し、`stderr` が `None` になる。
+
+### 無音のしきい値
+
+- Short-term と Momentary の統計 (中央値・平均・パーセンタイル) は、それぞれ値が -60 LUFS (`SILENCE_THRESHOLD`) を超えるフレームだけを使う。
+- 無音率は、Short-term が -40 LUFS (`SILENCE_PCT_THRESHOLD`) 未満のフレームの割合。ebur128 のウォームアップのフレームは、数にも分母にも入れない。Short-term は 3 秒の窓なので、先頭の 29 フレームは窓が埋まらず、無音フロア -120.7 で出る。入れると、36 秒のクリップで無音率が 8.1% になる (実測。実際は 0.0%)。
+- これを決めるのは `src/analyze_loudness/analysis.py` の `first_full_window()` と `compute_silence_pct()` だけで、CLI、GUI の結果、matplotlib の図が使う。
+
+### ffmpeg / ffprobe を絶対パスで起動する
+
+`src/analyze_loudness/analysis.py` の `run_ebur128()` と、py-analyze-common の `probe_info()`・`download_audio()` は、py-analyze-common の `find_executable()` が返す絶対パスで ffmpeg / ffprobe (と yt-dlp の deno) を起動する。`find_executable()` は、PATH のうち絶対パスの項目だけを順に探す。理由は `vendor/py-analyze-common/AGENTS.md` の「Programs start by absolute path (find_executable)」にある。
+
+- 配布するアプリは、同梱した `bin` フォルダーを PATH の先頭に置く (`src/analyze_loudness/gui.py` の `main()`)。
+- 起動するプログラムが PATH に無いとき (`run_ebur128()` と `download_audio()` は ffmpeg、`probe_info()` は ffprobe)、プロセスを起動せずに `FileNotFoundError` を出す。
+- `tests/test_ffmpeg_binary.py` は、同じ `find_executable()` で `EXPECT_FFMPEG_DIR` を確かめる。
 
 ### ローカル HTTP サーバー + pywebview
 
@@ -471,16 +542,16 @@ same-origin で frontend を配信する。
 
 ### yt-dlp の Python API (バイナリーは同梱しない)
 
-`yt_dlp.YoutubeDL` クラスを Python ライブラリーとして直接呼び出し、`FFmpegExtractAudio` postprocessor で opus 抽出。`extract_info(download=True)` の戻り値にタイトルが含まれるため、並行実行が不要。
+`yt_dlp.YoutubeDL` クラスを Python ライブラリーとして直接呼び出し、`FFmpegExtractAudio` postprocessor で opus (圧縮しない WAV よりずっと小さい) を抽出。`extract_info(download=True)` の戻り値にタイトルが含まれるため、並行実行が不要。
 
 バイナリー同梱 (`yt-dlp_macos` など) を避けることで、macOS 向けの codesign 再署名時に発生する Team ID 不一致問題 (onefile バイナリー内部の Python.framework が再署名できず hardened runtime で拒否される) を根本的に回避している。Windows / Linux でも同方式で統一。
 
 ### 中盤の抽出
 
 `--duration` を付けると、長時間動画は中盤のみを分析する。`ffmpeg -ss <start> -t <duration>` で
-ebur128 分析時に直接切り出し。
+ebur128 分析時に直接切り出し。開始位置は `(全長 - 分数 * 60) / 2` (`compute_middle()`)。音源が指定した分数より長くないときは全長を使う。
 
-CLI のみが `--duration` オプションでこの機能を公開する。GUI にはこれに相当する入力 UI を実装しない (常に全尺を分析)。GUI は URL かローカルファイルのパスだけを受け取るシンプルなワークフローを優先し、部分抽出が必要な用途は CLI に委ねる方針。
+CLI のみが `--duration` オプションでこの機能を公開する (単体の分析のみ)。GUI にはこれに相当する入力 UI を実装しない (常に全尺を分析)。GUI は URL かローカルファイルのパスだけを受け取るシンプルなワークフローを優先し、部分抽出が必要な用途は CLI に委ねる方針。`/analyze` エンドポイントは `duration` フィールドを受け付けて検証するが、ページは送らない。
 
 ### 条件付きの static-ffmpeg (CLI のみ)
 
@@ -497,7 +568,8 @@ PyInstaller frozen mode では `subprocess.STARTUPINFO` + `STARTF_USESHOWWINDOW`
 | 定数 | 値 | 場所 | 説明 |
 |----------|-------|----------|-------------|
 | `SCHEMA_VERSION` | 3 | `src/analyze_loudness/__init__.py` | 結果 JSON のスキーマ版数 (2 = `summary.gate_threshold` 追加, 3 = 比較 JSON 追加) |
-| `MIN_TRACKS` / `MAX_TRACKS` | 2 / 6 | `src/analyze_loudness/compare.py`, `frontend/main.js` | 比較できるトラック数 |
+| `MIN_TRACKS` | 2 | `src/analyze_loudness/compare.py`, `frontend/main.js` | 比較のトラックの最小数 |
+| `MAX_TRACKS` | 6 | `vendor/py-analyze-common/src/analyze_common/server.py`, `vendor/py-analyze-common/src/analyze_common/web/ui.js` | 比較のトラックの最大数 |
 | `SILENCE_THRESHOLD` | -60 LUFS | `src/analyze_loudness/analysis.py` | 統計はこの値以下のフレームを除く |
 | `GATE_ABSOLUTE` | -70 LUFS | `frontend/gate.js`, `src/analyze_loudness/compare.py` | BS.1770 絶対ゲート |
 | `GATE_BLOCK_SEC` | 0.4 s | `frontend/gate.js`, `src/analyze_loudness/compare.py` | Momentary 窓長。ウォームアップフレームの判定に使う |
