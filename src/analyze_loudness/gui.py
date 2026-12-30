@@ -341,7 +341,7 @@ class AnalyzeHandler(GuiHandler):
                              message="Downloading audio...")
             src, title = resolve_source(url, workdir)
             self._send_event("progress", stage="download",
-                             message=f"Downloaded: {title}")
+                             message="Downloaded", name=title)
 
             # Probe duration for time estimate
             total_sec = probe_duration(src)

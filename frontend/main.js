@@ -43,8 +43,9 @@ function _setThemeMode(mode) {
   _saveSetting("theme", mode);
 }
 
-// Keeps the theme or the language in the app's settings file.  When the save
-// fails, the choice stays in effect until the app quits and the cause is shown.
+// Keeps the theme, the language or the titles mode in the app's settings file.
+// When the save fails, the choice stays in effect until the app quits and the
+// cause is shown.
 function _saveSetting(name, value) {
   window.analyzeSettings.save(name, value).catch(function (err) {
     showError(window.i18n.t("err.setting_save_failed") + err.message);
@@ -80,8 +81,15 @@ document.getElementById("lang-toggle").addEventListener("click", function () {
 });
 _applyDropText();
 
+_addTitlesToggle(function (mode) {
+  _renderQueue();
+  if (lastRenderedData) rerender();
+  _saveSetting("titles", mode);
+});
+
 window.i18n.onChange(function () {
   _applyLangButton();
+  _applyTitlesMode();
   _applyDropText();
   _applyTheme();
   _applySubmitButton();
@@ -157,6 +165,16 @@ function clearResults() {
 // queue that holds tracks.
 function _maybeInvalidateResults() {
   if (lastRenderedData && compareQueue.length > 0) clearResults();
+}
+
+// The heading of a single result: its title or, while titles are hidden, the kind of result.
+function _shownTitle(title) {
+  return _titlesHidden() ? window.i18n.t("result.analysis") : title || window.i18n.t("summary.untitled");
+}
+
+// Track k (counted from 0) of a comparison: its number and title or, while titles are hidden, its number alone.
+function _shownTrack(track, k) {
+  return _titlesHidden() ? _hiddenTrackName(k + 1) : (k + 1) + ": " + (track.title || window.i18n.t("summary.untitled"));
 }
 
 function safeName(title) {
@@ -466,7 +484,7 @@ loadBtn.addEventListener("click", async () => {
     clearResults();
     statusEl.textContent = "";
     var src = result.data.meta && result.data.meta.source_url;
-    if (src) urlInput.value = src;
+    if (src) _fillUrlInput(src);
     render(result.data);
   } catch (err) {
     endedAbnormally = true;
@@ -583,7 +601,7 @@ browseBtn.addEventListener("click", async () => {
       return;
     }
     if (result.selected) {
-      urlInput.value = result.path;
+      _fillUrlInput(result.path);
       _applySubmitButton();
       urlInput.focus();
     }
@@ -635,7 +653,7 @@ async function _uploadDropped(files, toField) {
       continue;
     }
     _setStatusNormal();
-    statusEl.textContent = window.i18n.t("status.uploading") + file.name;
+    _setNamedStatus(statusEl, window.i18n.t("status.uploading"), file.name);
     try {
       const resp = await fetch(window.location.origin + "/upload", {
         method: "POST",
@@ -651,13 +669,13 @@ async function _uploadDropped(files, toField) {
         continue;
       }
       if (toField) {
-        urlInput.value = result.path;
+        _fillUrlInput(result.path);
         urlInput.focus();
       } else {
         if (!_queueTrack({ kind: "file", label: result.path })) break;
         _maybeInvalidateResults();
       }
-      statusEl.textContent = window.i18n.t("status.file_loaded") + file.name;
+      _setNamedStatus(statusEl, window.i18n.t("status.file_loaded"), file.name);
     } catch (err) {
       showError(err.message);
     }
@@ -823,6 +841,8 @@ async function readNdjsonStream(resp, signal, prefix = "") {
                 countdownTimer = null;
               }
             }, tick);
+          } else if (event.name) {
+            _setNamedStatus(statusEl, prefix + event.message, event.name);
           } else {
             statusEl.textContent = prefix + event.message;
           }
@@ -906,7 +926,7 @@ function render(data) {
   const st = summary.short_term || {};
   const mo = summary.momentary || {};
 
-  const titleRow = _createTitleRow(title || window.i18n.t("summary.untitled"));
+  const titleRow = _createTitleRow(_shownTitle(title));
   _appendSaveButtons(titleRow, data);
   resultsEl.appendChild(titleRow);
 
@@ -920,7 +940,7 @@ function render(data) {
       metaEl.appendChild(document.createTextNode(text));
       hasContent = true;
     }
-    if (meta.source_url) {
+    if (meta.source_url && !_titlesHidden()) {
       if (hasContent) metaEl.appendChild(document.createTextNode(" | "));
       metaEl.appendChild(_sourceUrlNode(meta.source_url));
       hasContent = true;
@@ -1197,10 +1217,9 @@ function _buildCompareTable(tracks, stats) {
   corner.textContent = t("table.track");
   headRow.appendChild(corner);
   tracks.forEach(function (track, k) {
-    const name = track.title || t("summary.untitled");
-    const th = _trackHeading("th", "track-head", k, (k + 1) + ": " + name);
+    const th = _trackHeading("th", "track-head", k, _shownTrack(track, k));
     th.setAttribute("scope", "col");
-    th.title = name;
+    if (!_titlesHidden()) th.title = track.title || t("summary.untitled");
     headRow.appendChild(th);
   });
   thead.appendChild(headRow);
@@ -1318,8 +1337,8 @@ function _renderCompareCharts(doc, stats) {
   resultsEl.appendChild(segHeading);
   tracks.forEach(function (track, k) {
     const st = stats[k] || {};
-    const name = track.title || t("summary.untitled");
-    const head = _trackHeading("h4", "compare-seg-title", k, t("chart.compare_seg_title", { n: k + 1, title: name }));
+    const head = _trackHeading("h4", "compare-seg-title", k, _titlesHidden() ? _hiddenTrackName(k + 1)
+      : t("chart.compare_seg_title", { n: k + 1, title: track.title || t("summary.untitled") }));
     head.setAttribute("data-chart-block", "1");
     resultsEl.appendChild(head);
     const segDiv = document.createElement("div");
@@ -1402,7 +1421,7 @@ function _sourceUrlNode(url) {
 function _exportStem(data) {
   return data.compare
     ? `loudness_compare_${data.compare.tracks.length}tracks`
-    : `loudness_${safeName(data.title)}`;
+    : `loudness_${_titlesHidden() ? _hiddenFileName(data.meta && data.meta.analyzed_at) : safeName(data.title)}`;
 }
 
 // The status line after a save: the saved path, the error, or, when the file
@@ -1411,7 +1430,7 @@ function _exportStem(data) {
 function _showSaveOutcome(result, nodeAtStart) {
   if (result.saved) {
     _setStatusNormal();
-    statusEl.textContent = window.i18n.t("status.saved") + result.path;
+    _setNamedStatus(statusEl, window.i18n.t("status.saved"), result.path);
   } else if (result.error) {
     showError(window.i18n.t("err.save_failed") + result.error);
   } else if (statusEl.firstChild === nodeAtStart) {
@@ -1448,7 +1467,7 @@ function _singleImageText(data) {
   const mi = tImg("summary.min");
   const fr = tImg("summary.frames");
   return {
-    title: title || tImg("summary.untitled"),
+    title: _shownTitle(title),
     lines: [
       [`${tImg("table.duration")}: ${fmt(summary.duration_sec / 60, 1)} ${mi} (${summary.frames} ${fr})`,
        `${tImg("table.integrated")}: ${fmt(summary.integrated, 1)} LUFS`],
@@ -1476,7 +1495,7 @@ function _compareImageText(doc) {
     const summary = track.summary || {};
     const name = track.title || tImg("summary.untitled");
     lines.push([
-      `${k + 1}: ${name.length > 40 ? name.slice(0, 39) + "\u2026" : name}`,
+      _titlesHidden() ? _hiddenTrackName(k + 1) : `${k + 1}: ${name.length > 40 ? name.slice(0, 39) + "\u2026" : name}`,
       `${tImg("table.integrated")} ${fmt(st.integrated, 1)} LUFS ` +
       `(${tImg("compare.full_value", { val: fmt(summary.integrated, 1) })}) · ` +
       `${tImg("table.true_peak_full")} ${fmt(summary.true_peak, 1, true)} · ${tImg("table.lra_full")} ${fmt(summary.lra, 1)}`,

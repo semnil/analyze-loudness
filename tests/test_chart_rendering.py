@@ -68,7 +68,8 @@ def test_redraws_keep_the_scroll_position(cause, monkeypatch):
                 assert page.evaluate("window.scrollY") == 150
                 page.evaluate("document.querySelector('#results [data-chart-block]').dataset.before = '1'")
                 if cause == "resize":
-                    page.set_viewport_size({"width": 1000, "height": 800})
+                    # Both widths have the h1 beside the toolbar: below it, the header is taller and the page scrolls by as much.
+                    page.set_viewport_size({"width": 1200, "height": 800})
                 elif cause == "theme":
                     page.evaluate("_setThemeMode('dark')")
                 else:

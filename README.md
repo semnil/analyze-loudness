@@ -20,6 +20,7 @@ It comes in two forms: a command-line interface (CLI) version and a graphical us
 - Analysis of local audio files (path input, file picker, drag & drop)
 - Comparison mode: overlays 2-6 results for comparison (aligned to the length of the shortest track). URLs, local files and saved JSON can be mixed, and the comparison result can also be saved as JSON and as an image
 - GUI: light / dark / auto theme and English / Japanese display
+- GUI: hides the titles, the URLs and the file paths of the sources on the screen and in the saved image (the eye button at the top right)
 - Auto-update of the installed app (Windows / macOS) (it asks before updating; the check at launch can be turned off in the settings)
 
 ## Requirements
@@ -90,6 +91,8 @@ Enter a URL or a local file path in the input field (you can also choose a file 
 To compare, enter the next URL or local file path and press "Compare" (the button reads "Compare" while the queue and the field hold two or more sources), or queue sources first with "+ Add Track". To analyze another source on its own, press "Clear All" first. "Clear All" also clears the result on screen, and adding or removing a track clears it while tracks stay in the queue. Moving a track reorders a comparison on screen. A source in the input field that the queue already holds stays in the field and is not added twice; "Load JSON" and dropped files are not checked. While the queue is not empty, "Load JSON" adds a saved single-result JSON to the queue, and a dropped file joins the queue (so do several files dropped at once). Pressing "Compare" analyzes the rows that hold no result yet in order and shows the comparison. With one row in the queue, "Analyze" analyzes that row (a JSON row is shown without analysis). A saved comparison JSON can be opened with "Load JSON" while the queue is empty.
 
 Dark mode is supported (a 3-way switch Light / Dark / Auto; the default follows the OS setting). The chosen theme and display language (EN / JA) are kept when the app is restarted.
+
+The eye button at the top right hides the titles, the URLs and the file paths of the sources, for a screen or an image that other people see. Compared tracks read "Track 1", "Track 2" and so on, saved files are named by the time of the analysis, and the input field shows dots until you click it. The choice is kept when the app is restarted. A saved JSON still holds the title and the source, and an error message can name the source.
 
 ### App updates
 
