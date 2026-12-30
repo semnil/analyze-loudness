@@ -379,6 +379,59 @@ def test_png_export_is_as_high_as_what_it_draws(kind, monkeypatch):
         server.server_close()
 
 
+@pytest.mark.skipif(not _HAS_PLAYWRIGHT, reason="playwright not installed")
+def test_shortened_titles_keep_whole_characters(monkeypatch):
+    from analyze_loudness import gui
+    from playwright.sync_api import sync_playwright
+
+    monkeypatch.setattr(gui._updater, "status", lambda: {"supported": False, "launch_check": False})
+    server = _app_server("analyze_loudness.gui")
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            try:
+                page = browser.new_page(locale="en-US")
+                page.goto(f"http://127.0.0.1:{server.server_port}/index.html")
+                page.evaluate("window.analyzeUpdate.ready")
+                page.evaluate("window.i18n.setLang('en')")
+                # An emoji is two UTF-16 code units: the letters before it move it over every place a title is cut at.
+                titles = ["x" * n + "\U0001F3B5" * 90 for n in range(4)]
+                single = track(-20, "First")
+                compare = build_compare([single, track(-30, "Second")])
+                stats = [truncated_stats(item) for item in compare["compare"]["tracks"]]
+                results = page.evaluate("""({titles, single, compare, stats}) => {
+                    const context = CanvasRenderingContext2D.prototype, fillText = context.fillText;
+                    const rows = {single: [], compare: [], file: titles.map(safeName)};
+                    let drawn = [];
+                    context.fillText = function (text) { drawn.push(text); return fillText.apply(this, arguments); };
+                    try {
+                        for (const title of titles) {
+                            clearResults(); render({...single, title}); drawn = [];
+                            captureImage({...single, title});
+                            rows.single.push(drawn[0]);
+                            const doc = structuredClone(compare);
+                            doc.compare.tracks[0].title = title;
+                            clearResults(); renderCompare(doc, stats); drawn = [];
+                            captureImage(doc);
+                            rows.compare.push(drawn.find(text => text.startsWith('1: ')));
+                        }
+                    } finally {
+                        context.fillText = fillText;
+                    }
+                    return rows;
+                }""", {"titles": titles, "single": single, "compare": compare, "stats": stats})
+            finally:
+                browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    for title, image, line, name in zip(titles, results["single"], results["compare"], results["file"]):
+        assert image.endswith("\u2026") and title.startswith(image[:-1]) and len(image) > 20, ascii(image)
+        assert line.endswith("\u2026") and title.startswith(line[3:-1]) and len(line) > 20, ascii(line)
+        assert title.startswith(name) and len(name) >= 40, ascii(name)
+
+
 COLUMN_JS = """() => {
     const results = document.getElementById('results');
     const uplotCanvases = activeUPlots.map(u => u.ctx.canvas);
