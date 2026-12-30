@@ -200,15 +200,25 @@ graph TD
     J --> K["Save JSON / Save Image / Load JSON"]
 ```
 
+### Local files
+
+The GUI's input field and the CLI take a URL or the path of a local file.
+
+- **URL or path**: in the GUI, input that contains `://` or starts with `javascript:` is a URL and has to be http(s); anything else is a local path. `/analyze` in `src/analyze_loudness/gui.py` applies this rule on the server, and `_sourceKind()` in `frontend/main.js` is its mirror on the page.
+- **Refused paths**: UNC paths and device paths, which start with `\\` or `//`, and NT namespace paths, which start with `\??\` once `.` / `..` segments are applied (`\??\UNC\host\share\...`, `\.\??\...`), are refused before the path is resolved or its existence is checked (`is_network_path()` in `src/analyze_loudness/download.py`, for a source that the GUI or the CLI analyzes; `"network"` of `_sourceKind()` on the page). A saved JSON can carry such a path in `meta.source_url`, and Load JSON puts that value back into the input field. On Windows, resolving or opening a path that names a host (`\\host\share\...`, `\\?\UNC\host\share\...`) connects to that host. Device paths that name a local drive (`\\?\C:\...`, `\\.\C:\...`) are refused as well.
+- **In the result**: the path is made absolute (`local_path()`) and kept as is in `meta.source_url`. The title is the file name without the extension.
+- **Cache**: the cache key of a local file includes its modification time, so an edited file is analyzed again. Of the results `/load` reads, those with a local source are not put in the cache.
+- **Dropped files**: `/upload` places a dropped file in a temporary directory that is deleted on exit, so the `meta.source_url` of its result is a path in that directory.
+
 ### Comparison mode
 
 2-6 results are overlaid from the start, and all tracks are truncated to the length of the shortest track for comparison.
 
-- **Input**: pressing the submit button moves the input field's source into the queue (a source the queue already holds stays in the field). One row is a single analysis (a JSON row is shown without one), and the row keeps its result. Two or more rows are a comparison, and the button reads Compare while the queue and the field hold two or more sources.
+- **Input**: pressing the submit button moves the input field's source into the queue (`_queueUrlInput()` in `frontend/main.js`, into `compareQueue`). A source the queue already holds stays in the field, and `+ Add Track` refuses it with `err.duplicate_track`. One row is a single analysis (a JSON row is shown without one), and the row keeps its result. Two or more rows are a comparison, and the button reads Compare while the queue and the field hold two or more sources (`_effectiveTrackCount()`; the label is also refreshed on the field's `input` event and after Browse).
   The queue also takes URLs and local file paths with `+ Add Track`, dropped files (one file dropped on an empty queue goes into the input field instead), and saved single JSON with Load JSON while the queue is not empty (that request carries `{"queue": true}`, and the server does not cache the result for its URL: the row holds it).
   The queue and a source in the input field that the queue does not hold count together toward `MAX_TRACKS`: a track past it is refused with the limit error, and a drop stops at that file.
   In a comparison, rows without a result are analyzed in order with `/analyze`, and all tracks are sent to `/compare`.
-  `+ Add Track`, removing a row, Load JSON and a dropped file that joins the queue drop the results on screen when tracks stay in the queue, Clear All drops them too, and moving a row reorders a comparison on screen.
+  `+ Add Track`, removing a row, Load JSON and a dropped file that joins the queue drop the results on screen when tracks stay in the queue (`_maybeInvalidateResults()`), Clear All drops them and the status line, and moving a row reorders a comparison on screen (`_moveTrack()`).
   When a single result is displayed and the input field equals its `source_url`, `+ Add Track` gives the row the displayed result itself
   (the `/load` cache holds only the last loaded result per URL, so looking it up again by URL could swap in a different result).
   The CLI takes 2-6 positional arguments, and reads local paths ending in `.json` as saved single JSON.
@@ -217,7 +227,7 @@ graph TD
   and cuts the `series` of all tracks at the minimum of those counts. All tracks have the same number of frames, so
   the timeline shares a single time axis.
 - **Statistics are computed in one place, in Python**. The Integrated, the Short-term (S) / Momentary (M) median and 10th / 90th percentiles (P10 / P90), and the silence ratio over the truncated range are
-  computed by `truncated_stats()` in `src/analyze_loudness/compare.py` from the saved series, and attached as `stats` to the `/compare` and `/load` responses.
+  computed by `truncated_stats()` in `src/analyze_loudness/compare.py` from the saved series, and attached as `stats` to the `/compare` and `/load` responses. The page shows these values.
   They are not saved in the comparison JSON. True Peak and loudness range (LRA) either cannot be computed from the series (True Peak) or are not guaranteed to equal ffmpeg's value
   (LRA), so each track's full-length value is shown, marked explicitly as "(full)".
 - **The Integrated over the truncated range recomputes the relative gate over the truncated range**. The full-length `summary.gate_threshold`
@@ -326,13 +336,23 @@ which cancels the `ReadableStream` reader, and stream reading is interrupted on 
 
 ### Theme
 
-Themes are switched with CSS variables (`--bg`, `--text`, `--accent` etc. The shared ones are in `vendor/py-analyze-common/src/analyze_common/web/common.css`) + `[data-theme="dark"]`.
-`getTheme()` in `frontend/theme.js` returns the color palette used when drawing charts.
-A fixed top-right pill button (a Scalable Vector Graphics (SVG) sun / crescent moon / half-filled circle) cycles light, dark and auto.
+Themes are switched with CSS variables (`--bg`, `--text`, `--accent` etc.) + `[data-theme="dark"]`. The default is `auto`.
+The CSS variables and rules that are the same in this app and analyze-spectrum are in py-analyze-common's `common.css` (`vendor/py-analyze-common/src/analyze_common/web/common.css`). The server serves it as `/common/common.css`, and the PyInstaller spec bundles it in `analyze_common/web`. `frontend/index.html` loads it before `frontend/style.css`, which holds the remaining variables (the accent color and others) and this app's own rules. Both apps use the same variable names (`--text`, `--bg-card`, `--text-secondary`, `--text-muted` etc.).
+The narrow-screen `@media` queries of `frontend/style.css` put the `h1` below the toolbar (1080px wide and narrower) and make it smaller (480px wide and narrower).
+`getTheme()` in `frontend/theme.js` returns the color palette used when drawing charts, the one place that holds the chart colors. The charts are redrawn on a theme switch.
+A fixed top-right pill button (a Scalable Vector Graphics (SVG) sun / crescent moon / half-filled circle, made by `_createThemeIcon()` in py-analyze-common's `analyze_common/web/ui.js`, which analyze-spectrum uses too) cycles light, dark and auto.
 `auto` follows the OS `prefers-color-scheme`, and reflects changes in real time through the `matchMedia` `change` event.
-The choice is saved to `theme` in the app's settings file (`settings.json`) through `/settings`, and `/common/settings.js` passes it to the page on the next launch
-(the reason the webview's localStorage does not survive to the next launch is the same as for the storage location of "Check at launch"). The window background color is also decided from the same value, and on macOS that color is shown until the page is drawn (`show_window_color_until_paint()`. It removes the white that WKWebView draws until its first paint). The language is also kept in `lang` of the same file.
-The theme toggle's drawing and the shared CSS variables are in py-analyze-common, which analyze-spectrum uses too.
+The choice is saved to `theme` in the app's settings file (`settings.json`) through `/settings`, and `/common/settings.js` passes it to the page on the next launch as `window.analyzeSettings.theme`
+(the reason the webview's localStorage does not survive to the next launch is the same as for the storage location of "Check at launch"). `main()` also decides the window background color from the same value (`UiSettings.background_color()`), and on macOS that color is shown until the page is drawn (`show_window_color_until_paint()`, called right after `create_window()`. It removes the white that WKWebView draws until its first paint; how it does so is in `vendor/py-analyze-common/AGENTS.md`, "Theme and language settings").
+When saving fails, the chosen theme stays in effect and the status area shows an error.
+
+### i18n (languages)
+
+`frontend/i18n.js` holds the en / ja dictionary, which py-analyze-common's `analyze_common/web/i18n.js` (`/common/i18n.js`, loaded before it) turns into `window.i18n`.
+
+- The display items of the tables and the charts (`table.*`, `chart.*`, `gate.*`, `summary.frames`, `summary.min` etc.) are English-only, as in analyze-spectrum: the ja dictionary has the English values for these keys. The rest of the interface, such as the buttons, the status and the error messages, has Japanese translations.
+- The chosen language is saved to `lang` in the same settings file as the theme through `/settings`, and passed to the page on the next launch as `window.analyzeSettings.lang`. When nothing is saved, the language follows `navigator.language` (`ja*` is ja, anything else en).
+- Static markup takes its text from its `data-i18n*` attributes, on DOMContentLoaded and on every language switch. For an element whose text `frontend/main.js` writes according to the state (the theme button's `aria-label`, the submit button's text and `aria-label`), each of these would put a fixed text back, so it has no such attribute. `frontend/main.js` writes it on load and on `window.i18n.onChange`.
 
 ### Hidden titles
 
@@ -357,13 +377,18 @@ with excluded blocks in amber (at or below the relative gate) / slate (at or bel
 - **Exclude ffmpeg's 3 warm-up frames**. Frames are output every 100 ms, but the Momentary window is 400 ms,
   so at t = 0.1 / 0.2 / 0.3 the window is not filled and the value is the silence floor -120.7. These are not gated blocks, so
   `_firstGatedIndex()` determines the start from `series.t` and also removes them from the denominator of the statistics.
+  The start is counted from `t[0]`, so it also holds for a part cut out with `-ss`.
   Measured: the 0.91% silence of a 36-second clip was entirely these frames (0.00% with them excluded).
+  The short-term window has a longer warm-up ([Silence thresholds](#silence-thresholds)).
 - **The relative gate uses `summary.gate_threshold` (schema 2), and is recomputed from `series.M` when it is absent**
   (`computeGate(M, t, threshold)` in `frontend/gate.js`). Saved JSON from schema 1 goes through the fallback path.
   The recomputed Integrated matches the saved value within 0.05 LU for all 13 saved JSON files.
   For the longest file (116,299 blocks), `computeGate` went from 1.03 ms to 0.25 ms.
   ffmpeg's values are rounded to 1 decimal place, so the results of the 2 paths do not match exactly; only the decision for blocks that land exactly on the threshold
   changes (measured maximum 303 / 95,957 blocks = 0.3 points of included ratio).
+  In 12 of the 13 files, the Integrated recomputed with ffmpeg's rounded threshold is at least as close to ffmpeg's own as the one recomputed with the threshold from `series.M`.
+- **No band when `series.M` and `series.t` differ in length**. The blocks cannot be matched with the time axis then.
+- **The colors** are `gateTrack` / `gateOut` / `gateSilent` in `frontend/theme.js` for the canvas, and the CSS variables `--gate-track` / `--gate-out` / `--gate-silent` in `frontend/style.css` for the chips of the legend.
 - **The plot area is unchanged**. The x-axis `gap` / `size` and the chart height are widened by the same 11 px each to make room for the band, so
   the plot's bounding box stays 2160x540 device px with or without the band (measured).
 - **When a single pixel column mixes included and excluded blocks, it is drawn as excluded**.
@@ -372,6 +397,11 @@ with excluded blocks in amber (at or below the relative gate) / slate (at or bel
   the band converges to the actual excluded ranges.
 - The numeric summary (included ratio / excluded ratio / threshold) is placed in `.gate-caption` directly below the chart,
   and is burned into the composite PNG as one line of the summary text.
+
+### Chart titles
+
+The title of each chart (the timeline, the two histograms, the segments) is an HTML `<h3 class="chart-title">` above it, as in analyze-spectrum. A title drawn in the canvas as well (`ctx.fillText`, uPlot's `title:` option) would show twice, on the page and in the saved image: `captureImage()` writes the `label` of each entry of `chartCanvasRefs` (`{canvas, label}`) above its chart in the composite PNG.
+The titles have tooltips (`tip.chart_timeline`, `tip.chart_histogram`, `tip.chart_segments`) through `_addTip()`. Where a title stands relative to the chart's `role="img"` node is in [Placement of the charts' `role="img"`](#placement-of-the-charts-roleimg).
 
 ### Chart width
 
@@ -382,6 +412,8 @@ Each chart takes its width from its box when it is drawn. The page's vertical sc
 ### Frontend UI tests
 
 `tests/frontend/test_ui.html` + `tests/frontend/test_ui.js` run through `tests/test_frontend.py` (Playwright + headless Chromium). They check `fmt`, `_setBusy`, `_addTip`, the theme/lang toggles, the fetch mock paths of /analyze + /load, coverage of the dictionary keys and more. The harness runs with normal and delayed update-check JSON replies; its accepted-install case waits for the install request before inspecting it. `test_frontend.py` also checks percent-encoded non-ASCII upload filenames through the application page. Static and application-page servers share the request queue size; `test_static_server.py` serves the HTML first, then checks script response bodies in bounded connection bursts, holding the first accept until its burst has connected. `tests/frontend/test_ui.html` places a stub of `window.analyzeSettings` (language en, theme light; saves are recorded instead of sent) before `frontend/i18n.js`, to decide the language and to check saving. `_isolated_settings` in `tests/conftest.py` points each test's app settings file at a temporary folder.
+
+The browser tests are skipped only when the Playwright Python package cannot be imported (`_HAS_PLAYWRIGHT` in `tests/test_frontend.py`). The `dev` extra installs the package without a browser: until `python -m playwright install --with-deps chromium` has run, `BrowserType.launch` fails in the tests. `.github/workflows/ci.yaml` runs that command in a step of its own.
 
 ### JavaScript coverage
 
@@ -424,6 +456,25 @@ The Windows ffmpeg builds carry the GNU General Public License (GPL), and the ma
 | ffmpeg / ffprobe (macOS) | semnil/ffmpeg-macos-build (arm64, with libopus and dav1d; pinned by the URL and SHA-256 in `build_assets/ffmpeg.json`) | LGPL-2.1+ (libopus: BSD-3-Clause, dav1d: BSD-2-Clause) |
 | ffmpeg-NOTICES.txt (macOS) | the `NOTICES.txt` of the same semnil/ffmpeg-macos-build release, when `build_assets/ffmpeg.json` names it (pinned by its URL and SHA-256 there): the copyright notices of the libopus and dav1d source files built into ffmpeg / ffprobe. The spec bundles it next to `THIRD_PARTY_LICENSES.txt` | BSD-3-Clause (libopus), BSD-2-Clause (dav1d) |
 
+### Dependencies
+
+#### CLI dependencies
+
+- `yt-dlp` — a dependency in `pyproject.toml`, used through the Python API
+- `ffmpeg` / `ffprobe` — the `static-ffmpeg` package, imported only when ffmpeg is not on PATH ([Conditional static-ffmpeg](#conditional-static-ffmpeg-cli-only))
+- `numpy` — statistics (the CLI and the GUI); `matplotlib` — the plot (CLI only)
+- `pytest`, `pytest-cov`, `playwright`, `pyinstaller`, `uv` — development dependencies (the `dev` extra)
+
+#### GUI dependencies
+
+- `pywebview` — an optional dependency (the `gui` extra)
+- `numpy` — statistics
+- `yt-dlp` — bundled as a Python library (PyInstaller includes it automatically)
+- `yt-dlp-ejs` — the YouTube challenge solver scripts yt-dlp runs on deno, pinned to the version of yt-dlp's `pin` extra. yt-dlp's own PyInstaller hook (`yt_dlp/__pyinstaller/hook-yt_dlp.py`) bundles their `.js` files; without them yt-dlp warns `n challenge solving failed: Some formats may be missing`. `tests/test_yt_dlp_ejs.py` fails when its version or scripts are not the ones the installed yt-dlp accepts, and Dependabot moves yt-dlp and yt-dlp-ejs in one pull request (the `yt-dlp` group of `.github/dependabot.yml`)
+- ffmpeg, ffprobe, deno — placed in `build_assets/bin/` and bundled ([Bundled assets](#bundled-assets-build_assetsbin)). yt-dlp needs the deno runtime for YouTube's JavaScript extraction
+- `certifi` — the CA certificates that auto-update's HTTPS connections use (the `gui` extra). PyInstaller builds the bundle with only a warning when certifi is missing, so `check_prerequisites()` of py-analyze-common's `analyze_common/build.py` (which `build.py` runs) stops the build when it is missing
+- `py-analyze-common` — a git submodule (`vendor/py-analyze-common`). Provides OS detection, subprocess kwargs, dark mode detection, the ffmpeg / ffprobe wrapper, the yt-dlp download, JSON sanitizing and auto-update. Not listed in `pyproject.toml`; used through `sys.path` injection
+
 ## Accessibility
 
 ### `prefers-reduced-motion`
@@ -444,9 +495,9 @@ The histograms attach it to the canvas itself. The timeline attaches it to the c
 and the segments chart attaches it to the div that holds its canvas.
 
 The title `<h3 class="chart-title">` is always placed **outside** this node.
-Accessible Rich Internet Applications (ARIA) treats descendants of `role="img"` as presentational, so placing it inside creates engines in which
+Accessible Rich Internet Applications (ARIA) defines the descendants of `role="img"` as presentational. In an engine that leaves such descendants out,
 the title and the `aria-describedby` (tooltip text) set by `_showTip()`
-do not reach assistive technology.
+would not reach assistive technology from inside the node.
 
 ## Design decisions
 
@@ -455,6 +506,26 @@ do not reach assistive technology.
 ffmpeg's ebur128 filter outputs per-frame loudness values to stderr.
 Decoding 50 minutes of audio to Waveform Audio File Format (WAV) requires more than 4GB of memory, so
 only the stderr text is processed, keeping memory consumption to a few MB.
+
+`run_ebur128()` in `src/analyze_loudness/analysis.py` parses the stderr of `ffmpeg -af ebur128=peak=true -f null -`:
+
+- **Frames**: the regex `t:\s*([\d.]+)\s+TARGET.*?M:\s*(<number>)\s+S:\s*(<number>)`, where `<number>` is `-?(?:inf|nan|[\d.]+)`.
+- **Summary**: Integrated, the relative gate, LRA and True Peak are taken from `output.rfind("Summary")` onward. The Summary has two `Threshold:` lines, one for Integrated and one for LRA. The regex for the relative gate anchors on the `I:` line and takes the former; the latter is not a gate of Integrated.
+- **Decoding**: the stderr is decoded as UTF-8 with undecodable bytes replaced, on every OS. ffmpeg writes paths in UTF-8 and metadata values as the raw bytes of the file, and Python's default decoding on Windows (the system code page) fails on them, which leaves `stderr` as `None`.
+
+### Silence thresholds
+
+- The statistics of Short-term and of Momentary (median, mean, percentiles) use only the frames whose value is above -60 LUFS (`SILENCE_THRESHOLD`).
+- The silence ratio is the share of the frames with Short-term below -40 LUFS (`SILENCE_PCT_THRESHOLD`). ebur128's warm-up frames are left out of the count and of the denominator: Short-term is a 3-second window, so the first 29 frames do not fill it and come out at the silence floor -120.7. With them, a 36-second clip shows 8.1% silence (measured; the actual figure is 0.0%).
+- `first_full_window()` and `compute_silence_pct()` in `src/analyze_loudness/analysis.py` are the one place that decides this. The CLI, the GUI's results and the matplotlib plot use them.
+
+### Starting ffmpeg / ffprobe by absolute path
+
+`run_ebur128()` in `src/analyze_loudness/analysis.py`, and py-analyze-common's `probe_info()` and `download_audio()`, start ffmpeg / ffprobe (and yt-dlp's deno) by the absolute path that py-analyze-common's `find_executable()` returns. It searches only the absolute entries of PATH, in order. The reason is in `vendor/py-analyze-common/AGENTS.md`, "Programs start by absolute path (find_executable)".
+
+- The frozen app puts the bundled `bin` folder at the front of PATH (`main()` in `src/analyze_loudness/gui.py`).
+- When the program they run is not on PATH (ffmpeg for `run_ebur128()` and `download_audio()`, ffprobe for `probe_info()`), they raise `FileNotFoundError` without starting a process.
+- `tests/test_ffmpeg_binary.py` checks `EXPECT_FFMPEG_DIR` with the same `find_executable()`.
 
 ### Local HTTP server + pywebview
 
@@ -470,16 +541,16 @@ The initial value is 55.0 (about 55 times real-time speed). After each analysis 
 
 ### yt-dlp Python API (not a bundled binary)
 
-The `yt_dlp.YoutubeDL` class is called directly as a Python library, and opus is extracted with the `FFmpegExtractAudio` postprocessor. The return value of `extract_info(download=True)` includes the title, so parallel execution is not needed.
+The `yt_dlp.YoutubeDL` class is called directly as a Python library, and opus, which is much smaller than uncompressed WAV, is extracted with the `FFmpegExtractAudio` postprocessor. The return value of `extract_info(download=True)` includes the title, so parallel execution is not needed.
 
 Avoiding a bundled binary (`yt-dlp_macos` etc.) avoids at its root the Team ID mismatch problem that occurs during codesign re-signing for macOS (the Python.framework inside a onefile binary cannot be re-signed and is rejected by the hardened runtime). The same approach is used on Windows / Linux as well.
 
 ### Middle extraction
 
 With `--duration`, only the middle portion of a long video is analyzed. It is cut out directly during the ebur128 analysis with
-`ffmpeg -ss <start> -t <duration>`.
+`ffmpeg -ss <start> -t <duration>`, starting at `(total length - minutes * 60) / 2` (`compute_middle()`). When the source is no longer than the given number of minutes, the full length is used.
 
-Only the CLI exposes this feature, through the `--duration` option. The GUI does not implement an equivalent input UI (it always analyzes the full length). The policy is that the GUI favors a simple workflow that only takes a URL or a local file path, and leaves uses that need partial extraction to the CLI.
+Only the CLI exposes this feature, through the `--duration` option (single analysis only). The GUI does not implement an equivalent input UI (it always analyzes the full length). The policy is that the GUI favors a simple workflow that only takes a URL or a local file path, and leaves uses that need partial extraction to the CLI. The `/analyze` endpoint accepts and validates a `duration` field, but the page never sends it.
 
 ### Conditional static-ffmpeg (CLI only)
 
@@ -496,7 +567,8 @@ the console windows of the ffmpeg / ffprobe the app starts. yt-dlp runs as a Pyt
 | Constant | Value | Location | Description |
 |----------|-------|----------|-------------|
 | `SCHEMA_VERSION` | 3 | `src/analyze_loudness/__init__.py` | Schema version of the result JSON (2 = `summary.gate_threshold` added, 3 = comparison JSON added) |
-| `MIN_TRACKS` / `MAX_TRACKS` | 2 / 6 | `src/analyze_loudness/compare.py`, `frontend/main.js` | Number of tracks that can be compared |
+| `MIN_TRACKS` | 2 | `src/analyze_loudness/compare.py`, `frontend/main.js` | Fewest tracks of a comparison |
+| `MAX_TRACKS` | 6 | `vendor/py-analyze-common/src/analyze_common/server.py`, `vendor/py-analyze-common/src/analyze_common/web/ui.js` | Most tracks of a comparison |
 | `SILENCE_THRESHOLD` | -60 LUFS | `src/analyze_loudness/analysis.py` | Stats exclude frames <= this |
 | `GATE_ABSOLUTE` | -70 LUFS | `frontend/gate.js`, `src/analyze_loudness/compare.py` | BS.1770 absolute gate |
 | `GATE_BLOCK_SEC` | 0.4 s | `frontend/gate.js`, `src/analyze_loudness/compare.py` | Momentary window length. Used to detect the warm-up frames |
